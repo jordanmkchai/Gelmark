@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Gelmark · Gel image annotator</title>
+<link rel="icon" href="data:,">
+<style>/*CSS*/</style>
+</head>
+<body>
+<header><div class="bar wrap">
+  <div class="logo">
+    <svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true">
+      <rect x="0" y="0" width="36" height="36" rx="10" fill="#5148e5"/>
+      <path d="M8 10h4m4 4h4m4-5h4M8 16h4m4 5h4m4-6h4M8 25h4m12-3h4" stroke="white" stroke-width="3.2" stroke-linecap="round"/>
+    </svg>Gelmark
+  </div>
+  <div class="actions">
+    <button id="help" class="plain"><i data-icon="CircleHelp"></i><span>How to use</span></button>
+    <span class="sep" id="divider" hidden></span>
+    <button id="upload" hidden><i data-icon="Upload"></i>Add images</button>
+    <button id="export" hidden disabled class="primary"><i data-icon="Download"></i><span>Export JPG</span></button>
+  </div>
+</div></header>
+<input type="file" id="files" multiple hidden accept="image/png,image/jpeg,image/webp,image/bmp,image/tiff,.tif,.tiff">
+<section id="empty" class="wrap">
+  <div class="start">
+    <div class="open-icon"><i data-icon="Images"></i></div>
+    <h1>Open gel images</h1>
+    <p>Drop images here to detect wells and label your samples.</p>
+    <button id="browse" class="primary"><i data-icon="Upload"></i>Choose images</button>
+    <div class="formats">PNG &nbsp; · &nbsp; JPG &nbsp; · &nbsp; TIFF &nbsp; · &nbsp; BMP &nbsp; · &nbsp; WebP</div>
+  </div>
+  <div class="privacy"><i data-icon="LockKeyhole"></i>Images stay on this device</div>
+</section>
+<main class="wrap" id="workspace" hidden>
+  <div class="left">
+    <section class="card viewer">
+      <div class="toolbar">
+        <div class="title"><i data-icon="Image"></i><h1 id="filename"></h1></div>
+        <div class="tools">
+          <button class="plain" id="date"><i data-icon="CalendarDays"></i><span>Add date</span></button>
+          <button class="plain" id="labels" title="Show or hide annotations" aria-pressed="true" aria-label="Show or hide annotations"></button>
+          <span class="sep"></span>
+          <button class="plain square" id="minus" aria-label="Zoom out"><i data-icon="Minus"></i></button>
+          <button class="plain" id="scale" title="Reset zoom">100%</button>
+          <button class="plain square" id="plus" aria-label="Zoom in"><i data-icon="Plus"></i></button>
+          <button class="plain square" id="expand" aria-label="Expand image" title="Expand image"><i data-icon="Maximize"></i></button>
+        </div>
+      </div>
+      <div id="viewport"><div id="stage"><canvas id="photo"></canvas><svg id="overlay"></svg></div></div>
+      <div class="status">
+        <div id="found"></div>
+        <button class="plain" id="straighten" title="Straighten gel" aria-label="Straighten gel"></button>
+        <button class="plain" id="adjust"><i data-icon="SlidersHorizontal"></i>Adjust wells</button>
+      </div>
+    </section>
+    <section class="tray">
+      <div class="tray-title"><h2>Images</h2><span id="total"></span><span class="privacy"><i data-icon="LockKeyhole"></i>Images stay on this device</span></div>
+      <div id="gallery"></div>
+    </section>
+  </div>
+  <section class="card annotations">
+    <div class="heading"><h2>Annotations</h2><button id="paste" title="Paste a table from a spreadsheet"><i data-icon="ClipboardPaste"></i>Paste</button></div>
+    <div id="tabs"></div>
+    <button id="analyze"></button>
+    <div class="cells cap"><span>Well</span><span>Sample ID</span><span>Genotype</span></div>
+    <div id="list"></div>
+    <div class="foot"><span id="progress"></span><span class="keys"><kbd>Enter</kbd> Next well</span></div>
+  </section>
+</main>
+<div id="drop" hidden><i data-icon="Images"></i>Drop gel images here</div>
+<dialog id="modal" aria-labelledby="modal-title">
+  <div class="heading"><h2 id="modal-title"></h2><button class="plain square" id="close" aria-label="Close"><i data-icon="X"></i></button></div>
+  <div id="content"></div><div id="buttons"></div>
+</dialog>
+<div role="status" id="toast" hidden></div>
+<script>/*SCRIPTS*/</script>
+</body>
+</html>

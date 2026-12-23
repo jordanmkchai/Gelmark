@@ -1,0 +1,49 @@
+using System;
+using System.IO;
+using System.Drawing;
+using System.Drawing.Imaging;
+
+namespace Gelmark {
+    internal sealed class JpegRequest {
+        public string name {get;set;}
+        public string data {get;set;}
+        public int index {get;set;}
+        public int count {get;set;}
+    }
+    internal static class JpegFile {
+        internal static string SafeName(string name) {
+            if(String.IsNullOrWhiteSpace(name) || name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
+               !name.EndsWith(".jpg",StringComparison.OrdinalIgnoreCase))
+                return "Gelmark.jpg";
+            return name;
+        }
+
+        internal static void Save(string destination,string encoded,bool batch) {
+            if(!String.Equals(Path.GetExtension(destination),".jpg",StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a filename ending in .jpg.");
+            byte[] bytes=Convert.FromBase64String(encoded);
+            using(var stream=new MemoryStream(bytes))
+            using(var image=Image.FromStream(stream,false,true)){
+                if(image.RawFormat.Guid!=ImageFormat.Jpeg.Guid||image.Width!=1920||image.Height!=1080)
+                    throw new InvalidDataException("Invalid JPG size or format.");
+            }
+            string folder=Path.GetDirectoryName(destination);
+            string temp=Path.Combine(folder,Guid.NewGuid().ToString("N")+".tmp");
+            try {
+                using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write))
+                    file.Write(bytes,0,bytes.Length);
+                if(batch){
+                    string stem=Path.GetFileNameWithoutExtension(destination);
+                    for(int i=2;File.Exists(destination)||Directory.Exists(destination);i++)
+                        destination=Path.Combine(folder,stem+" ("+i+").jpg");
+                } else if(File.Exists(destination)){
+                    File.Replace(temp,destination,null);
+                    return;
+                }
+                File.Move(temp,destination);
+            } finally {
+                if(File.Exists(temp))File.Delete(temp);
+            }
+        }
+    }
+}

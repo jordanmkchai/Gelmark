@@ -1,0 +1,16 @@
+import {build} from 'esbuild'
+import fs from 'node:fs'
+const read=f=>fs.readFileSync(f,'utf8')
+const dep=f=>read('node_modules/'+f)
+const licenses=['lucide/LICENSE','@fontsource-variable/inter/LICENSE','utif/LICENSE','pako/LICENSE'].map(f=>f+'\n'+dep(f)).join('\n')
+const font=fs.readFileSync('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2').toString('base64')
+const bundle=async args=>(await build({bundle:true,write:false,format:'iife',minify:true,...args})).outputFiles[0].text
+const worker=await bundle({entryPoints:['src/scan-worker.js']})
+const decoder=await bundle({entryPoints:['src/decode.js']})
+const desktop=process.argv.includes('--windows')
+const js=await bundle({entryPoints:['src/app.js'],define:{DECODER_CODE:JSON.stringify(decoder),DESKTOP:String(desktop),WORKER_CODE:JSON.stringify(worker)}})
+const html=read('src/index.html').replace('/*CSS*/',()=>read('src/style.css').replace('FONT_DATA',font))
+ .replace('/*SCRIPTS*/',()=>js.replace(/<\/script/gi,'<\\/script'))+
+ '\n<!--\n'+licenses.replaceAll('--','- -')+'\n-->'
+fs.mkdirSync('build',{recursive:true})
+fs.writeFileSync(desktop?'build/index.html':'build/Gelmark.html',html)
