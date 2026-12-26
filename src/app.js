@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Jordan Chai
 import {rotateInto} from './geometry.js'
 import {straighten,thumbnail} from './straighten.js'
 import {openAnalysis,resetAnalysis,strip} from './genotypes.js'

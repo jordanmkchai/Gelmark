@@ -146,6 +146,10 @@ body.expanded{overflow:hidden}
 #browse{height:44px;padding:0 21px}
 .formats{font-size:12px;color:var(--muted);margin-top:21px}
 #empty .privacy{justify-content:center;margin-top:20px}
+.authorCredit{margin-top:18px}
+.authorCredit a{display:inline-flex;align-items:center;gap:6px;min-height:32px;color:var(--muted);font-size:14px;text-decoration:none;border-radius:4px}
+.authorCredit a:hover,.authorCredit a:focus-visible{color:var(--dark);text-decoration:underline;text-underline-offset:3px}
+.authorCredit a:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 #content p{overflow-wrap:anywhere}
 .status{flex-wrap:wrap}
 #straighten{margin-left:auto}

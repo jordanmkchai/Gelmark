@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Jordan Chai
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -6,6 +7,8 @@ using System.Windows.Forms;
 using System.Security.Cryptography;
 
 [assembly: AssemblyTitle("Gelmark")]
+[assembly: AssemblyCompany("Jordan Chai")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Jordan Chai")]
 [assembly: AssemblyProduct("Gelmark")]
 [assembly: AssemblyDescription("Offline gel annotation and JPG export")]
 [assembly: AssemblyVersion("2.0.0.0")]

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Jordan Chai
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -11,6 +12,7 @@ namespace Gelmark {
     internal sealed class Editor:Form {
         const string Origin="https://gelmark.invalid/";
         const string Page=Origin+"index.html";
+        const string AuthorUrl="https://jordanchaibuilds.com/";
         readonly WebView2 view=new WebView2();
         readonly Dictionary<string,string> selected=new Dictionary<string,string>();
         readonly JavaScriptSerializer json=new JavaScriptSerializer { MaxJsonLength=24*1024*1024 };
@@ -47,7 +49,16 @@ namespace Gelmark {
                 settings.IsPasswordAutosaveEnabled=false;
                 settings.IsGeneralAutofillEnabled=false;
                 web.NavigationStarting+=(s,e)=>{ if(e.Uri!=Page)e.Cancel=true; };
-                web.NewWindowRequested+=(s,e)=>e.Handled=true;
+                web.NewWindowRequested+=(s,e)=>{
+                    e.Handled=true;
+                    // Keep all external pages outside the editor and its file bridge.
+                    if(!e.IsUserInitiated || web.Source!=Page || e.Uri!=AuthorUrl)return;
+                    try {
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AuthorUrl){UseShellExecute=true});
+                    } catch(System.ComponentModel.Win32Exception) {
+                        MessageBox.Show(this,"Open "+AuthorUrl+" in your browser.","Gelmark");
+                    }
+                };
                 web.PermissionRequested+=(s,e)=>{
                     e.State=CoreWebView2PermissionState.Deny;
                     e.SavesInProfile=false;

@@ -1,6 +1,12 @@
 # Gelmark 2.0
 
-[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark 2.0 for Windows](https://github.com/jordanmkchai/Gelmark/releases/download/v2.0.0/Gelmark-2.0-Windows-x64.zip)
+[Built by Jordan Chai](https://jordanchaibuilds.com/)
+
+Copyright © 2026 Jordan Chai.
+
+[Citation details](CITATION.cff) · [Jordan Alexander Chai Ming Kang on ORCID](https://orcid.org/0009-0009-5016-5675)
+
+[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark 2.0 for Windows](https://jordanchaibuilds.com/downloads/gelmark-2.0-r1/Gelmark-2.0-Windows-x64.zip)
 
 Gelmark annotates gel images in a web browser or a portable Windows application. All image processing runs on your device. The Windows app exports one 1920 × 1080 JPG per image. Labels and the optional date become part of the JPG. Black margins preserve the gel's aspect ratio.
 

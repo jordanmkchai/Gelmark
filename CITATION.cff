@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use Gelmark in your research, please cite this software."
+type: software
+title: Gelmark
+authors:
+  - given-names: Jordan Alexander Ming Kang
+    family-names: Chai
+    alias: Jordan Alexander Chai Ming Kang
+    orcid: "https://orcid.org/0009-0009-5016-5675"
+version: "2.0.0"
+repository-code: "https://github.com/jordanmkchai/Gelmark"
+url: "https://jordanchaibuilds.com/gelmark"
