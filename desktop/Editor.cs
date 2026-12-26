@@ -16,10 +16,10 @@ namespace Gelmark {
         readonly JavaScriptSerializer json=new JavaScriptSerializer { MaxJsonLength=24*1024*1024 };
         string batchFolder;
         int nextImage;
-        bool dirty, saving, picking;
+        bool dirty, saving, picking, savingDraft;
 
         internal Editor() {
-            Text="Gelmark 1.4";
+            Text="Gelmark 2.0";
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             StartPosition=FormStartPosition.CenterScreen;
             ClientSize=new Size(1250,800);
@@ -77,6 +77,11 @@ namespace Gelmark {
                 web.WebMessageReceived+=(s,e)=>{
                     if(e.Source!=Page)return;
                     string action=e.TryGetWebMessageAsString();
+                    if(action.StartsWith("xlsx:",StringComparison.Ordinal)){
+                        if(picking||saving){Send(new {type="excel",saved=false,problem="Finish the open dialog first."});return;}
+                        saving=true;
+                        BeginInvoke(new Action(()=>SaveExcel(action.Substring(5))));
+                    }
                     if(!saving&&!picking&&action.StartsWith("jpg:",StringComparison.Ordinal)){
                         saving=true;
                         BeginInvoke(new Action(()=>SaveImage(action.Substring(4))));
@@ -88,6 +93,8 @@ namespace Gelmark {
                     }
                     if(action=="dirty")dirty=true;
                     if(action=="clean")dirty=false;
+                    if(action=="savingDraft")savingDraft=true;
+                    if(action=="draftFinished")savingDraft=false;
                 };
                 web.DownloadStarting+=(s,e)=>e.Cancel=true;
                 web.ProcessFailed+=(s,e)=>{
@@ -131,6 +138,27 @@ namespace Gelmark {
             Send(new {type="images", files, problem});
         }
 
+        void SaveExcel(string data){
+            bool saved=false;
+            string problem=null;
+            try{
+                using(var picker=new SaveFileDialog()){
+                    picker.Title="Save annotations";
+                    picker.Filter="Excel workbook (*.xlsx)|*.xlsx";
+                    picker.DefaultExt="xlsx";
+                    picker.FileName="Gelmark annotations.xlsx";
+                    picker.RestoreDirectory=true;
+                    picker.OverwritePrompt=true;
+                    if(picker.ShowDialog(this)!=DialogResult.OK)return;
+                    JpegFile.SaveWorkbook(picker.FileName,data);
+                    saved=true;
+                }
+            }catch(Exception ex){problem=ex.Message;}
+            finally{
+                saving=false;
+                Send(new {type="excel",saved,problem});
+            }
+        }
         void SaveImage(string message){
             bool saved=false;
             string problem=null;
@@ -175,8 +203,8 @@ namespace Gelmark {
         }
         protected override void OnFormClosing(FormClosingEventArgs e){
             if(e.CloseReason==CloseReason.UserClosing){
-                if(saving){
-                    MessageBox.Show(this,"Wait for the image to finish saving.","Gelmark");
+                if(saving||savingDraft){
+                    MessageBox.Show(this,"Wait for saving to finish.","Gelmark");
                     e.Cancel=true;
                 }else if(dirty){
                     e.Cancel=MessageBox.Show(this,"Close without exporting your changes?","Gelmark",

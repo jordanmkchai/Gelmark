@@ -1,0 +1,17 @@
+.projectLink{display:block;text-decoration:none;color:var(--ink);border-radius:5px}
+.projectLink:hover{color:var(--accent)}
+.projectLink:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+#trySample{color:var(--dark);margin-top:10px;border-color:transparent;background:transparent;box-shadow:none;text-decoration:underline;text-underline-offset:4px;font-size:15px}
+#trySample:hover{background:var(--soft)}
+#empty .privacy{font-size:14px}
+@media(max-width:560px){
+  body:has(#empty:not([hidden])) .bar{justify-content:space-between}
+  body:has(#empty:not([hidden])) .bar .logo{font-size:24px}
+  body:has(#empty:not([hidden])) .bar .logo svg{width:30px}
+  body:has(#empty:not([hidden])) #help span{display:inline}
+  #empty{padding-top:36px}
+  #empty .privacy{max-width:320px;margin:20px auto 0;line-height:1.5}
+  .actions{flex-wrap:wrap;justify-content:center}
+  header{min-height:var(--head);height:auto}
+  .bar{min-height:var(--head);padding-block:5px}
+}

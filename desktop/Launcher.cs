@@ -8,8 +8,8 @@ using System.Security.Cryptography;
 [assembly: AssemblyTitle("Gelmark")]
 [assembly: AssemblyProduct("Gelmark")]
 [assembly: AssemblyDescription("Offline gel annotation and JPG export")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
 namespace Gelmark {
     internal static class Launcher {

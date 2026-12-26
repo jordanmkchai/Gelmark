@@ -2,3 +2,7 @@ node_modules/
 build/
 scratch/
 *.exe
+
+# Local project administration
+/Engineer Chats.md
+/DESIGN-REVIEW.md

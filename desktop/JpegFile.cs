@@ -27,6 +27,17 @@ namespace Gelmark {
                 if(image.RawFormat.Guid!=ImageFormat.Jpeg.Guid||image.Width!=1920||image.Height!=1080)
                     throw new InvalidDataException("Invalid JPG size or format.");
             }
+            Write(destination,bytes,batch);
+        }
+        internal static void SaveWorkbook(string destination,string encoded) {
+            if(!String.Equals(Path.GetExtension(destination),".xlsx",StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a filename ending in .xlsx.");
+            byte[] bytes=Convert.FromBase64String(encoded);
+            if(bytes.Length<22||bytes[0]!=80||bytes[1]!=75||bytes[2]!=3||bytes[3]!=4)
+                throw new InvalidDataException("Invalid workbook.");
+            Write(destination,bytes,false);
+        }
+        static void Write(string destination,byte[] bytes,bool batch){
             string folder=Path.GetDirectoryName(destination);
             string temp=Path.Combine(folder,Guid.NewGuid().ToString("N")+".tmp");
             try {

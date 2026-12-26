@@ -1,14 +1,19 @@
 {
   "name": "gelmark",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "scripts": {"build":"node build.mjs", "test":"node tests/jpg.cjs"},
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tests/ranges.mjs && node tests/jpg.cjs",
+    "test:web": "npm run build && node tests/web.cjs"
+  },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.2.5",
     "esbuild": "^0.28.0",
+    "fflate": "0.8.3",
     "lucide": "0.468.0",
-    "utif": "3.1.0",
-    "playwright": "^1.56.0"
+    "playwright": "^1.56.0",
+    "utif": "3.1.0"
   }
 }

@@ -1,12 +1,18 @@
 import {rotateInto} from './geometry.js'
 import {straighten,thumbnail} from './straighten.js'
-import {openAnalysis,resetAnalysis} from './genotypes.js'
+import {openAnalysis,resetAnalysis,strip} from './genotypes.js'
+import {batchDialog} from './presets.js'
+import {historyStack,recent,writeDraft,readDraft,forget} from './session.js'
+import {saveExcel} from './workbook.js'
+import {ArrowRight,TriangleAlert,Table2,Undo2,Redo2,Sun,Layers} from 'lucide'
 import {Upload,RotateCw,ChartNoAxesColumn,Download,CircleHelp,Image as Picture,Images,CalendarDays,Eye,EyeOff,Minus,Plus,Maximize,Minimize,SlidersHorizontal,ClipboardPaste,LockKeyhole,X,ScanLine,Trash2,Check,ChevronLeft,ChevronRight,createElement} from 'lucide'
 import {clamp,letter,name,count,center,box,photoBounds,labelUnit,layout,cropImage,preview} from './layout.js'
 import {saveJpg} from './jpeg.js'
+import {setupBrowser,jpgArchive} from './web.js'
 const icons={Upload,RotateCw,ChartNoAxesColumn,Download,CircleHelp,Image:Picture,Images,CalendarDays,Eye,EyeOff,Minus,Plus,Maximize,Minimize,SlidersHorizontal,ClipboardPaste,LockKeyhole,X,ScanLine,Trash2,Check,ChevronLeft,ChevronRight}
 const $=id=>document.getElementById(id)
 const icon=n=>{const el=createElement(icons[n]);el.setAttribute('class','ico');el.setAttribute('aria-hidden','true');return el.outerHTML}
+Object.assign(icons,{ArrowRight,TriangleAlert,Table2,Undo2,Redo2,Sun,Layers})
 document.querySelectorAll('[data-icon]').forEach(i=>i.outerHTML=icon(i.dataset.icon))
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const canvas=()=>document.createElement('canvas')
@@ -57,17 +63,17 @@ async function load(file){
   catch {detected={crop:{x:0,y:0,w,h},rows:[]}}
   const {rows,crop,light,angle=0,bg='#000'}=detected
   const corrected=angle?rotateInto(small,canvas(),angle,bg):small
-  const g={name:file.name,file,small:corrected,w:corrected.width,h:corrected.height,angle,autoAngle:angle,bg,light,rows:rows.map(emptyRow),crop,auto:rows,trim:true,date:'',manual:false}
+  const g={imageId:crypto.randomUUID(),name:file.name,file,small:corrected,w:corrected.width,h:corrected.height,angle,autoAngle:angle,bg,light,rows:rows.map(emptyRow),crop,auto:rows,trim:true,date:'',manual:false}
   g.detectedFrame={w:g.w,h:g.h,crop}
   thumbnail(g)
   return g
 }
 function controls(){
   $('upload').disabled=$('browse').disabled=busy
-  $('export').disabled=busy||!gels.length
+  $('export').disabled=$('batch').disabled=$('excel').disabled=busy||!gels.length
   $('workspace').hidden=!gels.length
   $('empty').hidden=!!gels.length
-  $('upload').hidden=$('export').hidden=!gels.length
+  $('upload').hidden=$('export').hidden=$('excel').hidden=!gels.length
   $('divider').hidden=!gels.length
 }
 async function addFiles(input){
@@ -81,6 +87,10 @@ async function addFiles(input){
       inform('Opening image '+(i+1)+' of '+files.length+' · Detecting wells',0)
       try{
         const next=await load(files[i])
+        if(!added){
+          if(gels.length)record()
+          else{edits.reset();sessionId=crypto.randomUUID()}
+        }
         gels.push(next)
         controls()
         if(!added)selectImage(next)
@@ -92,6 +102,7 @@ async function addFiles(input){
     }
   }finally{
     busy=false;controls()
+    if(added)autosave()
     $('toast').hidden=true
   }
   if(failed.length){
@@ -99,7 +110,9 @@ async function addFiles(input){
     if(!$('modal').open)dialog('Could not open '+plural(failed.length,'image'),details,'Close')
     else inform(failed.join(' · '),10000)
   }else if(added&&!gel.rows.length&&!$('modal').open)adjust()
-  else if(added)inform(plural(added,'image')+' added. Check alignment with Adjust wells.')
+  else if(added){
+    $('viewNote').textContent=plural(added,'image')+' added · Check alignment with Adjust wells'
+  }
 }
 function pick(){
   if(busy||$('modal').open)return
@@ -123,6 +136,7 @@ window.ondragleave=e=>{if(!e.relatedTarget)$('drop').hidden=true}
 window.ondrop=e=>{e.preventDefault();$('drop').hidden=true;addFiles(e.dataTransfer.files)}
 window.addEventListener('paste',e=>{if(e.clipboardData.files.length&&!$('modal').open){e.preventDefault();addFiles(e.clipboardData.files)}})
 function setDirty(value){
+  autosave()
   if(dirty===value)return
   dirty=value
   if(DESKTOP)window.chrome.webview.postMessage(value?'dirty':'clean')
@@ -131,7 +145,7 @@ if(!DESKTOP)window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefaul
 
 function gallery(){
   $('total').textContent=gels.length
-  $('gallery').innerHTML=gels.map((g,i)=>'<div class="thumb '+(g===gel?'active':'')+'"><button class="tile" data-index="'+i+'" title="'+esc(g.name)+'"><img alt="'+esc(g.name)+'" src="'+g.thumb+'"><span class="index">'+(i+1)+'</span></button>'+
+  $('gallery').innerHTML=gels.map((g,i)=>'<div class="thumb '+(g===gel?'active':'')+'"><button class="tile" data-index="'+i+'" title="'+esc(g.name)+' · ID '+esc(g.imageId.slice(0,8))+'"><img alt="'+esc(g.name)+'" src="'+g.thumb+'"><span class="index">'+(i+1)+'</span></button>'+
     ('<button class="remove plain square" aria-label="Remove '+esc(g.name)+'" data-remove="'+i+'">'+icon('X')+'</button>')+'</div>').join('')+
     '<button id="more">'+icon('Plus')+'Add images</button>'
   $('more').onclick=pick
@@ -143,6 +157,7 @@ $('gallery').onclick=e=>{
   if(btn.dataset.remove!=null&&!busy){
     const i=+btn.dataset.remove
     dialog('Remove image?', '<p>Remove <strong>'+esc(gels[i].name)+'</strong> and its annotations from this session?</p>', 'Remove',async()=>{
+      record()
       const [removed]=gels.splice(i,1)
       if(!gels.length){
         gel=null;setDirty(false);controls()
@@ -152,6 +167,7 @@ $('gallery').onclick=e=>{
       }
       if(removed===gel)selectImage(gels[Math.min(i,gels.length-1)])
       else gallery()
+      setDirty(true)
     })
   }
 }
@@ -159,7 +175,8 @@ function selectImage(g){
   if(!g)return
   if(gel){gel.last=[ri,wi]}
   gel=g;[ri,wi]=g.last||[0,0];zoom=1;visible=true
-  $('filename').textContent=g.name;$('filename').title=g.name
+  $('filename').textContent=g.name+(gels.filter(item=>item.name===g.name).length>1?' · '+g.imageId.slice(0,8):'')
+  $('filename').title=g.name+' · ID '+g.imageId
   refresh();gallery();resize()
   revealHorizontal($('gallery'),document.querySelector('.thumb.active'))
 }
@@ -170,6 +187,7 @@ function revealHorizontal(strip,item){
   else if(inner.right>outer.right)strip.scrollLeft+=inner.right-outer.right+4
 }
 function refresh(){
+  updateTone()
   const b=box(gel,gel.trim)
   cropImage(gel.small,gel,b,$('photo'))
   $('straighten').innerHTML=icon('RotateCw')+'<span>Straighten</span>'+(gel.angle?' '+gel.angle+'°':'')
@@ -177,8 +195,7 @@ function refresh(){
   $('date').innerHTML=icon('CalendarDays')+'<span>'+(gel.date||'Add date')+'</span>'
   $('date').title=gel.date?'Change or remove date':'Add date'
   $('date').setAttribute('aria-label',$('date').title)
-  $('labels').innerHTML=icon(visible?'Eye':'EyeOff')
-  $('labels').setAttribute('aria-pressed',visible)
+  viewMode()
   $('paste').disabled=!gel.rows.length
   resize();list();draw()
 }
@@ -221,7 +238,16 @@ $('expand').onclick=()=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!$('modal').open&&document.body.classList.contains('expanded'))$('expand').click()
 })
-$('labels').onclick=()=>{visible=!visible;$('labels').innerHTML=icon(visible?'Eye':'EyeOff');$('labels').setAttribute('aria-pressed',visible);draw()}
+function viewMode(){
+  $('labels').setAttribute('aria-pressed',visible)
+  $('originalView').setAttribute('aria-pressed',!visible)
+  $('photo').style.filter=visible?'':'none'
+  $('tone').disabled=!visible
+  $('tonePanel').hidden=!visible||$('tone').getAttribute('aria-expanded')!=='true'
+  $('viewNote').textContent=visible?'View only · Original pixels preserved':'Labels and adjustments hidden'
+}
+$('originalView').onclick=()=>{visible=false;viewMode();draw();resize()}
+$('labels').onclick=()=>{visible=true;viewMode();draw();resize()}
 function draw(){
   const b=box(gel,gel.trim)
   const svg=$('overlay')
@@ -237,17 +263,26 @@ function draw(){
       const t=Math.max(1,y-.635*u)
       const bottom=next?next.y+(next.y2-next.y)*i/(r.n-1)-b.y-labelUnit(gel,next)*.69:Math.min(gel.crop.y+gel.crop.h-b.y-u*.16,y+gel.crop.h/gel.rows.length*.86)
       const h=Math.max(1.24*u,bottom-t)
-      if(visible&&ri===k&&i===wi)under+='<rect x="'+(x-p*.485)+'" y="'+t+'" width="'+p*.97+'" height="'+h+'" rx="'+u*.12+'" fill="#8177ff" fill-opacity=".17" stroke="#9b94ff" stroke-width="1.6" vector-effect="non-scaling-stroke"/>'
+      if(visible&&ri===k&&i===wi){
+        const rect='<rect x="'+(x-p*.485)+'" y="'+t+'" width="'+p*.97+'" height="'+h+'" rx="'+u*.12+'" vector-effect="non-scaling-stroke"'
+        under+=rect+' fill="#263ce1" fill-opacity=".10" stroke="#11131d" stroke-width="4"/>'+
+          rect+' fill="none" stroke="#B6C6FF" stroke-width="2"/>'
+      }
       targets+='<rect data-row="'+k+'" data-well="'+i+'" x="'+(x-p*.49)+'" y="'+t+'" width="'+p*.98+'" height="'+h+'" fill="transparent"><title>'+name(k,i)+'</title></rect>'
     }
     if(visible&&r.x-b.x>p*.85){
-      const x=r.x-b.x-.87*p,y=r.y-b.y
-      under+='<text x="'+x+'" y="'+y+'" fill="'+(gel.light?'#515662':'#BCC0CC')+'" font-size="'+u*.24+'" font-weight="600">'+letter(k)+'</text>'
+      const x=Math.max(u*.16,r.x-b.x-.87*p),y=r.y-b.y
+      under+='<text x="'+x+'" y="'+y+'" fill="'+(gel.light?'#131420':'#FFFFFF')+'" stroke="'+(gel.light?'white':'#131420')+'" paint-order="stroke" stroke-width="'+u*.05+'" font-size="'+u*.27+'" font-weight="600">'+letter(k)+'</text>'
     }
   })
-  if(visible)for(const {cx,cy,size,value,color,id} of layout(gel,b)){
-    text+='<text data-label="'+id+'" x="'+cx+'" y="'+cy+'" fill="'+color+'" font-size="'+size+'" font-family="Arial,sans-serif" font-weight="bold">'+esc(value)+'</text>'
+  const items=visible?layout(gel,b,true):[]
+  for(const t of items){
+    const size=t.short?t.keySize:t.size
+    text+='<text data-label="'+t.id+'" x="'+t.cx+'" y="'+t.cy+'" fill="'+t.color+'" font-size="'+size+'" font-family="Arial,sans-serif" font-weight="bold" paint-order="stroke" stroke="'+t.halo+'" stroke-width="'+size*.18+'" stroke-linejoin="round">'+esc(t.short?t.key:t.value)+'</text>'
   }
+  const long=items.filter(t=>t.short)
+  $('labelKey').hidden=!long.length
+  $('labelKey').querySelector('div').innerHTML=long.map(t=>'<p><strong>'+t.id+'</strong> · '+esc(t.value)+'</p>').join('')
   svg.innerHTML='<g text-anchor="middle" dominant-baseline="central">'+under+text+'</g>'+(visible?targets:'')
 }
 $('overlay').onclick=e=>{
@@ -263,12 +298,13 @@ function progress(){
 function list(){
   const row=gel.rows[ri]
   $('analyze').disabled=!row
+  $('reviewRow').hidden=!row?.review
   $('analyze').innerHTML=icon('ChartNoAxesColumn')+'Ladders &amp; genotypes'+(row?.analysis?.ladders.length?' · '+row.analysis.ladders.length+' set':'')
   $('tabs').hidden=!row
   $('tabs').innerHTML=gel.rows.map((r,k)=>'<button data-tab="'+k+'" class="'+(ri===k?'sel':'')+'" aria-pressed="'+(ri===k)+'">Row '+letter(k)+' <small>'+r.n+'</small></button>').join('')
   revealHorizontal($('tabs'),$('tabs').querySelector('.sel'))
   $('list').innerHTML=row?row.cells.slice(0,row.n).map((c,i)=>
-    '<div class="cells entry '+(row.analysis?.ladders.some(l=>l.i===i)?'ladder ':'')+(row.autoCalls?.[i]?'called ':'')+(wi===i?'sel':'')+'" data-i="'+i+'"><span class="num">'+name(ri,i)+'</span>'+
+    '<div class="cells entry '+(row.analysis?.ladders.some(l=>l.i===i)?'ladder ':'')+(row.autoCalls?.[i]?'called ':'')+(wi===i?'sel':'')+'" data-i="'+i+'"><span class="num">'+name(ri,i)+(row.autoCalls?.[i]?'<small>Auto</small>':'')+'</span>'+
     c.map((s,j)=>'<input type="text" autocomplete="off" spellcheck="false" aria-label="'+name(ri,i)+(j?' genotype':' sample ID')+'" data-col="'+j+'" value="'+esc(s)+'">').join('')+'</div>').join(''):
     '<p style="padding:24px">Use <strong>Adjust wells</strong> to place a row on this image.</p>'
   $('list').scrollTop=Math.max(0,(wi-2)*($('list').children[0]?.offsetHeight||0))
@@ -305,15 +341,16 @@ $('list').onclick=e=>{
 }
 function edited(){
   setDirty(true)
-  visible=true;$('labels').innerHTML=icon('Eye');$('labels').setAttribute('aria-pressed',true)
+  visible=true;viewMode()
   progress();draw()
 }
 $('list').oninput=e=>{
+  record(e.target)
   const i=selectInput(e)
   const r=gel.rows[ri]
   const col=+e.target.dataset.col
   r.cells[i][col]=e.target.value
-  if(col&&r.autoCalls){delete r.autoCalls[i];e.target.parentElement.classList.remove('called')}
+  if(col&&r.autoCalls){delete r.autoCalls[i];e.target.parentElement.classList.remove('called');e.target.parentElement.querySelector('.num small')?.remove()}
   edited()
 }
 $('list').onkeydown=e=>{
@@ -335,6 +372,7 @@ $('list').onkeydown=e=>{
 function pasteTable(text,r,i,col){
   const lines=text.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n')
   if(!text)return false
+  record()
   let n=0
   for(const line of lines){
     if(!gel.rows[r])break
@@ -379,6 +417,7 @@ $('date').onclick=()=>{
     (gels.length>1?'<label class="check"><input type="checkbox" id="allDates">Apply to all '+gels.length+' images</label>':''),'Apply',()=>{
       const d=$('dateInput')
       if(!d.reportValidity())return false
+      record()
       for(const g of ($('allDates')?.checked?gels:[gel]))g.date=d.value
       visible=true;setDirty(true);refresh()
     })
@@ -395,9 +434,10 @@ $('help').onclick=()=>dialog('How to use Gelmark',
   '<p><strong>1. Add your images.</strong> Drop PNG, JPEG, WebP or TIFF files onto the page. TIFF files use the first page.</p>'+
   '<p><strong>2. Check the wells.</strong> Detection works best on horizontal rows with evenly spaced, visible slots. Use Adjust wells to change a row, correct the count, or restore trimmed camera margins.</p>'+
   '<p><strong>3. Add labels.</strong> Click a lane or a field. The sample ID appears above the well and the genotype below it. Leave any field blank. Press Tab to switch fields or Enter to move down. Paste two spreadsheet columns for faster entry.</p>'+
-  '<p><strong>4. Check genotypes.</strong> Select a row and open Ladders &amp; genotypes. Verify ladder sizes to match bands by size. Optionally enter a label for No band detected. Check the suggestions against the image before applying them. Repeat for each row.</p>'+
+  '<p><strong>4. Check genotypes.</strong> Open Ladders &amp; genotypes for each row. Verify ladder sizes, enter the rules and adjust the accepted ranges. At a shared limit, the higher band wins. Check each faint suggestion against the image and tick Use to approve it. You can also label wells with no detected band.</p>'+
   '<p><strong>5. Export.</strong> Add a date if needed. Export JPG saves each gel and its labels as a 1920 × 1080 image. Selection outlines and row letters stay in the editor.</p>'+
-  '<p>Files stay on your device. Export before closing to keep your work.</p>','Got it')
+    '<p><strong>6. Review and reuse.</strong> Review shows the selected lane beside the gel. Approve &amp; next moves to the next flagged well. Edit bands in the inspector. Apply decisions to save your work. Save a preset in Rules, then use Batch analysis to check the same row across images. The sun icon adjusts the view only.</p>'+
+    '<p><strong>7. Keep your work.</strong> Applied edits and original images autosave locally. Resume on the start screen. Excel exports all wells. Ctrl+Z and Ctrl+Y undo and redo edits.</p>','Got it')
 
 function adjust(){
   const b=gel.crop
@@ -408,11 +448,12 @@ function adjust(){
     rows.push(emptyRow({n,x:b.x+.09*b.w,y,x2:b.x+b.w*.91,y2:y}))
   }
   if(!rows.length)newRow()
-  dialog('Adjust wells','<p>Drag the circles to the first and last well in each row. Set the count including blank wells.</p>'+
+  dialog('Adjust wells','<p>Drag the circles to the first and last well, or Tab to a circle and use the arrow keys. Shift moves 10 pixels. Count blank wells too.</p>'+
     '<svg id="editview"></svg><div id="rowControls" class="inline"></div><div id="trim"></div><p class="warning" id="loss"></p>','Save changes',()=>{
       if(!rows.length)return false
       if([...$('rowControls').querySelectorAll('input')].some(el=>!el.reportValidity()))return false
       if($('loss').textContent&&!$('confirmLoss')?.checked)return false
+      record()
       const changed=rows.length!==gel.rows.length||rows.some((r,k)=>['x','y','x2','y2','n'].some(key=>r[key]!==gel.rows[k][key]))
       if(changed)rows.forEach(resetAnalysis)
       for(const r of rows)r.cells=r.cells.slice(0,r.n)
@@ -433,16 +474,25 @@ function adjust(){
     const unit=Math.max(a.w/svg.clientWidth,a.h/svg.clientHeight)
     let markup='<image href="'+href+'" width="'+gel.w+'" height="'+gel.h+'"/>'
     for(const [k,r] of rows.entries()){
-      const color=['#afa8ff','#60ead5','#ffbd79','#80c6ff'][k%4]
+      const color=['#B6C6FF','#82F1D1','#FFE2AA','#9DDFFF'][k%4]
       const p=(r.x2-r.x)/(r.n-1)
-      markup+='<path d="M'+r.x+' '+r.y+'L'+r.x2+' '+r.y2+'" stroke="'+color+'" stroke-width="'+unit+'" stroke-dasharray="'+4*unit+' '+4*unit+'"/>'
+      // Pair each colour with a dark edge to keep targets visible over
+      // light, dark and mixed images without changing the source pixels.
+      function outline(tag,shape,width,extra=''){
+        return '<'+tag+' class="edge" '+shape+' stroke="#11131d" stroke-width="'+(width+2.5)*unit+'" fill="none" pointer-events="none"/>'+
+          '<'+tag+' '+shape+' stroke="'+color+'" stroke-width="'+width*unit+'" '+extra+'/>'
+      }
+      markup+=outline('path','d="M'+r.x+' '+r.y+'L'+r.x2+' '+r.y2+'" stroke-dasharray="'+4*unit+' '+4*unit+'"',1.5,'fill="none"')
       for(let i=0;i<r.n;i++){
         const [x,y]=center(r,i)
         if(i===0||i===r.n-1){
-          markup+='<circle class="handle" data-row="'+k+'" data-end="'+i+'" cx="'+x+'" cy="'+y+'" r="'+unit*11+'" stroke="'+color+'" stroke-width="'+unit*3+'" fill="#151432" fill-opacity=".3"/>'
-        }else markup+='<rect x="'+(x-p*.34)+'" y="'+(y-p*.16)+'" width="'+p*.68+'" height="'+p*.32+'" rx="'+unit*3+'" fill="'+color+'" fill-opacity=".1" stroke="'+color+'" stroke-width="'+unit*1.6+'"/>'
+          const label='Row '+letter(k)+(i?' last':' first')+' well, '+Math.round(x)+', '+Math.round(y)
+          markup+=outline('circle','cx="'+x+'" cy="'+y+'" r="'+unit*11+'"',3,
+            'class="handle" tabindex="0" role="button" aria-label="'+label+'" data-row="'+k+'" data-end="'+i+'" fill="#131420" fill-opacity=".22"')
+        }else markup+=outline('rect','x="'+(x-p*.34)+'" y="'+(y-p*.16)+'" width="'+p*.68+'" height="'+p*.32+'" rx="'+unit*3+'"',1.8,'fill="'+color+'" fill-opacity=".1"')
       }
-      markup+='<text x="'+r.x+'" y="'+(r.y-17*unit)+'" text-anchor="middle" fill="'+color+'" font-weight="bold" font-size="'+14*unit+'">'+letter(k)+'</text>'
+      const y=r.y-a.y<32*unit?r.y+28*unit:r.y-17*unit
+      markup+='<text x="'+r.x+'" y="'+y+'" text-anchor="middle" stroke="#11131d" stroke-width="'+unit*3+'" paint-order="stroke" stroke-linejoin="round" fill="'+color+'" font-weight="bold" font-size="'+14*unit+'">'+letter(k)+'</text>'
     }
     svg.innerHTML=markup
   }
@@ -455,8 +505,19 @@ function adjust(){
   svg.onpointermove=e=>{
     if(!drag)return
     const {r,end}=drag
+    moveEnd(r,end,new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse()))
+  }
+  svg.onkeydown=e=>{
+    const key=e.key
+    if(!e.target.matches('.handle')||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(key))return
+    e.preventDefault()
+    const {row,end}=e.target.dataset,r=rows[row],step=e.shiftKey?10:1
+    const x=+end?r.x2:r.x,y=+end?r.y2:r.y
+    moveEnd(r,+end,{x:x+step*((key==='ArrowRight')-(key==='ArrowLeft')),y:y+step*((key==='ArrowDown')-(key==='ArrowUp'))})
+    svg.querySelector('.handle[data-row="'+row+'"][data-end="'+end+'"]').focus({preventScroll:true})
+  }
+  function moveEnd(r,end,pt){
     const a=view()
-    const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())
     const y=clamp(pt.y,a.y,a.y+a.h)
     if(end){r.x2=clamp(pt.x,r.x+a.w*.08,a.x+a.w*.985);r.y2=y}
     else {r.x=clamp(pt.x,a.x+a.w*.015,r.x2-a.w*.08);r.y=y}
@@ -505,7 +566,7 @@ $('straighten').onclick=async()=>{
   const g=gel
   $('straighten').disabled=true
   try {
-    await straighten(g,{dialog,decode,active:()=>g===gel&&!modal.open,apply:()=>{
+    await straighten(g,{dialog,decode,record,active:()=>g===gel&&!modal.open,apply:()=>{
       g.rows.forEach(resetAnalysis)
       setDirty(true);zoom=1
       refresh();gallery()
@@ -513,7 +574,9 @@ $('straighten').onclick=async()=>{
   } catch (err){inform(err.message)}
   finally{$('straighten').disabled=false}
 }
-$('analyze').onclick=()=>{
+$('analyze').onclick=()=>analyse(false)
+$('reviewRow').onclick=()=>analyse(true)
+function analyse(direct){
   const row=gel.rows[ri]
   if(!row)return
   const next=gel.rows[ri+1]
@@ -522,21 +585,22 @@ $('analyze').onclick=()=>{
     inform('Check row order and alignment using Straighten and Adjust wells before measuring bands.',7000)
     return
   }
-  openAnalysis(gel,ri,{dialog,esc,done:()=>{visible=true;setDirty(true);refresh()}})
+  openAnalysis(gel,ri,{dialog,esc,record,direct,icon,total:gels.length,done:()=>{visible=true;setDirty(true);refresh()}})
 }
 $('export').onclick=()=>{
-  const saveLabel=icon('Download')+(gels.length>1?'Save all JPGs':'Save JPG')
+  const saveLabel=icon('Download')+(gels.length>1?(DESKTOP?'Save all JPGs':'Download ZIP'):'Save JPG')
   let index=gels.indexOf(gel)
   const total=gels.length
   dialog('Export JPG','<div class="pager"><span id="slideName"></span><button id="prev" class="square plain" aria-label="Previous image">'+icon('ChevronLeft')+'</button><div id="page"></div><button id="next" class="square plain" aria-label="Next image">'+icon('ChevronRight')+'</button></div>'+
-    '<div id="preview"><canvas id="slideView"></canvas></div><p>1920 × 1080 pixels · 16∶9 widescreen. Labels are part of the image.'+(total>1?' Choose a folder for all '+total+' JPGs. Existing files are kept.':'')+'</p>'+
-    '<p class="warning" id="exportError"></p>',saveLabel,async()=>{
+    '<div id="preview"><canvas id="slideView"></canvas></div><p>1920 × 1080 pixels · 16∶9 widescreen. Labels are part of the image.'+(total>1?(DESKTOP?' Choose a folder for all '+total+' JPGs. Existing files are kept.':' Download all '+total+' JPGs in one ZIP file.'):'')+'</p>'+
+    '<p class="warning" id="exportKey"></p><p class="warning" id="exportError"></p>',saveLabel,async()=>{
       $('exportError').textContent=''
       const buttons=modal.querySelectorAll('button')
       buttons.forEach(b=>b.disabled=true)
       modal.oncancel=e=>e.preventDefault()
       let saved=0
       try{
+        const archive=!DESKTOP&&total>1?jpgArchive():null
         const frame=canvas()
         const out=canvas()
         for(const [i,g] of gels.entries()){
@@ -548,14 +612,16 @@ $('export').onclick=()=>{
           if(g.angle)rotated.width=1
           preview(g,b,out,frame)
           out.width=1
-          if(!await saveJpg(frame,g.name,i,total))return false
+          if(archive)archive.append(frame,g.name,i)
+          else if(!await saveJpg(frame,g.name,i,total))return false
           saved++
         }
+        archive?.download()
         setDirty(false)
         inform(plural(total,'JPG')+' exported')
       }catch(e){
         console.warn(e)
-        $('exportError').textContent=(saved?saved+' of '+total+' saved. ':'')+'Could not save '+gels[saved].name+'. '+e.message
+        $('exportError').textContent=(DESKTOP&&saved?saved+' of '+total+' saved. ':'')+'Could not save '+(gels[saved]?.name??'the ZIP')+'. '+e.message
         return false
       }finally{
         buttons.forEach(b=>b.disabled=false)
@@ -566,14 +632,159 @@ $('export').onclick=()=>{
     },true)
   function update(){
     const g=gels[index],b=box(g,g.trim)
-    $('slideName').textContent=g.name
+    $('slideName').textContent=g.name+(total>1?' · ID '+g.imageId.slice(0,8):'')
     $('page').textContent='Image '+(index+1)+' of '+total
     $('prev').disabled=index===0;$('next').disabled=index===total-1
-    preview(g,b,cropImage(g.small,g,b,canvas()),$('slideView'))
+    $('exportKey').textContent=preview(g,b,cropImage(g.small,g,b,canvas()),$('slideView'))
   }
   $('prev').onclick=()=>{index--;update()}
   $('next').onclick=()=>{index++;update()}
   update()
 }
+const edits=historyStack((past,future)=>{
+  $('history').hidden=!(past||future)
+  $('undo').disabled=!past
+  $('redo').disabled=!future
+})
+const state=()=>({gels,index:gels.indexOf(gel),ri,wi})
+function record(field){edits.record(state(),field)}
+$('list').addEventListener('focusout',()=>edits.separate())
+function showState(next){
+  gels=next.gels
+  gel=null
+  controls()
+  if(!gels.length)return
+  const active=gels[next.index]||gels[0]
+  active.last=[next.ri,next.wi]
+  selectImage(active)
+}
+function replay(redo){
+  if(busy||modal.open)return
+  const next=edits.move(state(),redo)
+  if(!next)return
+  showState(next)
+  setDirty(!!gels.length)
+  inform(redo?'Redone':'Undone',1300)
+}
+$('undo').onclick=()=>replay(false)
+$('redo').onclick=()=>replay(true)
+document.addEventListener('keydown',e=>{
+  if(!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing)return
+  const key=e.key.toLowerCase()
+  if(key!=='z'&&key!=='y')return
+  const redo=key==='y'||e.shiftKey
+  if(modal.open){
+    if(!$('undoBand')||e.target.matches('input:not([type=checkbox]),textarea'))return
+    e.preventDefault();$(redo?'redoBand':'undoBand').click()
+  }else{e.preventDefault();replay(redo)}
+})
+function updateTone(){
+  const {brightness=100,contrast=100}=gel
+  $('brightness').value=brightness
+  $('contrast').value=contrast
+  $('brightValue').value=brightness+'%'
+  $('contrastValue').value=contrast+'%'
+  document.documentElement.style.setProperty('--tone','brightness('+brightness+'%) contrast('+contrast+'%)')
+}
+$('tone').onclick=()=>{
+  $('tonePanel').hidden=!$('tonePanel').hidden
+  $('tone').setAttribute('aria-expanded',!$('tonePanel').hidden)
+  resize()
+}
+for(const key of ['brightness','contrast']){
+  $(key).oninput=e=>{
+    record(e.target)
+    gel[key]=+e.target.value
+    updateTone();draw()
+    autosave()
+  }
+  $(key).onchange=()=>edits.separate()
+}
+$('resetTone').onclick=()=>{
+  record()
+  gel.brightness=gel.contrast=100
+  updateTone();draw();autosave()
+}
+$('batch').onclick=()=>batchDialog(gels,ri,{dialog,esc,strip,record,done:n=>{
+  visible=true;setDirty(true);refresh()
+  inform('Batch applied to '+plural(n,'image')+'. Check pending wells in Review.',6000)
+}})
+$('excel').onclick=async()=>{
+  $('excel').disabled=true
+  try{if(await saveExcel(gels))inform('Excel workbook exported')}
+  catch(e){inform('Could not save workbook. '+e.message,8000)}
+  finally{$('excel').disabled=!gels.length||busy}
+}
+
+let sessionId,revision=0,writing=false
+async function autosave(){
+  ++revision
+  if(writing)return
+  writing=true
+  $('draftStatus').classList.remove('warning')
+  $('draftStatus').textContent='Saving locally…'
+  if(DESKTOP)window.chrome.webview.postMessage('savingDraft')
+  try{
+    // Coalesce typing and slider events while a larger file write is pending.
+    let rev
+    do{
+      rev=revision
+      await writeDraft(sessionId,state())
+    }while(rev!==revision)
+    $('draftStatus').textContent='Saved locally'
+    if(!gels.length)showRecent()
+  }catch{
+    $('draftStatus').textContent='Autosave unavailable · Export before closing'
+    $('draftStatus').classList.add('warning')
+  }finally{
+    writing=false
+    if(DESKTOP)window.chrome.webview.postMessage('draftFinished')
+  }
+}
+async function showRecent(){
+  const area=$('recent')
+  try{
+    const list=(await recent()).filter(item=>item.count).sort((a,b)=>b.time-a.time)
+    area.innerHTML=list.length?'<h2>Resume a session</h2>'+list.map((item,i)=>
+      '<div class="recentItem"><button data-resume="'+i+'"><strong>'+esc(item.title)+'</strong><span>'+plural(item.count,'image')+' · '+new Date(item.time).toLocaleString()+'</span></button>'+
+      '<button class="plain square" data-forget="'+i+'" aria-label="Forget session '+(i+1)+'" title="Forget session">'+icon('Trash2')+'</button></div>').join(''):''
+    area.onclick=e=>{
+      const button=e.target.closest('button')
+      if(!button||busy||gels.length)return
+      if(button.dataset.resume!=null)return resume(list[+button.dataset.resume].id)
+      const item=list[+button.dataset.forget]
+      dialog('Forget this session?','<p>Remove the local draft for '+esc(item.title)+' and its annotations? Original files and exports stay on disk.</p>','Forget',async()=>{
+        try{await forget(item.id);await showRecent()}catch{inform('Could not remove this draft.')}
+      })
+    }
+  }catch{area.textContent='Local recovery unavailable. Export before closing.'}
+}
+async function resume(id){
+  busy=true;controls()
+  try{
+    const next=await readDraft(id)
+    if(!next?.gels.length)throw Error('No images in draft.')
+    const migrated=next.gels.some(g=>!g.imageId)
+    for(const [i,g] of next.gels.entries()){
+      inform('Restoring image '+(i+1)+' of '+next.gels.length,0)
+      g.imageId??=crypto.randomUUID()
+      const raw=await decode(g.file,true)
+      try{
+        g.small=rotateInto(raw,canvas(),g.angle,g.bg)
+        if(g.w!==g.small.width||g.h!==g.small.height)throw Error('Image size changed.')
+      }finally{raw.close()}
+      thumbnail(g)
+    }
+    edits.reset()
+    sessionId=id
+    showState(next)
+    $('draftStatus').textContent='Saved locally'
+    if(migrated)autosave()
+    inform('Session restored')
+  }catch(e){inform('Could not resume. '+e.message,7000)}
+  finally{busy=false;controls()}
+}
+if(!DESKTOP)setupBrowser(addFiles)
 controls()
+showRecent()
 document.fonts.ready.then(resize)

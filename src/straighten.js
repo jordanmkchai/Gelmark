@@ -8,7 +8,7 @@ export function thumbnail(g){
   thumb.getContext('2d').drawImage(small,crop.x,crop.y,crop.w,crop.h,0,0,thumb.width,thumb.height)
   g.thumb=thumb.toDataURL('image/jpeg',.88)
 }
-export async function straighten(g,{dialog,decode,active,apply}){
+export async function straighten(g,{dialog,decode,record,active,apply}){
   const original=await decode(g.file,true)
   if(!active()){original.close();return}
   const calibrated=g.rows.some(r=>r.analysis)
@@ -35,6 +35,7 @@ export async function straighten(g,{dialog,decode,active,apply}){
         $('degrees').reportValidity()
         return false
       }
+      record()
       Object.assign(g,{angle,small,...dims,crop,rows,auto:g.auto.map(frame.row)})
       // Clear analysis on the transformed rows, which now own the labels.
       thumbnail(g)

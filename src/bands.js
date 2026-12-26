@@ -51,7 +51,8 @@ function peaks(raw,centres,p){
     while(right<b&&y[right+1]>base+prominence*.48)right++
     for(let t=left;t<=right;t++){const weight=y[t]-base;sum+=weight;pos+=weight*t}
     const width=right-left+1
-    hits.push({d:pos/sum,strength:prominence,width,weak:prominence<Math.max(16,noise*9)||width>Math.max(8,p*.44)||width<2})
+    hits.push({d:pos/sum,strength:prominence,width,weak:prominence<Math.max(16,noise*9),
+      irregular:width>Math.max(8,p*.44)||width<2})
   }
   const chosen=[]
   for(const band of hits.sort((a,b)=>b.strength-a.strength)){
@@ -69,21 +70,43 @@ export function validateLadder(l){
   }
   return ''
 }
-export function parseRules(rows,tolerance,noBandLabel=''){
-  if(!Number.isFinite(+tolerance)||+tolerance<0||tolerance==='')throw Error('Enter a nonnegative tolerance in bp.')
+function sizesOf(spec){
+  return /^\d+(?:\s*[+,]\s*\d+)*$/.test(spec)?spec.split(/[+,]/).map(Number).sort((a,b)=>a-b):[]
+}
+// Derive one interval per distinct size, shared by single and combined rules.
+// Store only user edits so adding a band also updates its neighbours.
+export function bandRanges(rows,limits={}){
+  const sizes=[...new Set(rows.flatMap(row=>sizesOf(row.bp.trim())))].filter(n=>n>=1&&n<=1e7).sort((a,b)=>a-b)
+  return sizes.map((bp,i)=>{
+    const gap=i?bp-sizes[i-1]:10
+    const from=limits[bp]?.from??(i?bp:Math.max(1,bp-10))
+    const next=sizes[i+1]
+    const to=limits[bp]?.to??limits[next]?.from??next??Math.min(1e7,bp+gap)
+    return {bp,from:+from,to:+to}
+  })
+}
+export function parseRules(rows,limits={},noBandLabel='',warning=2){
+  if(warning===''||!Number.isFinite(+warning)||+warning<0||+warning>1e7)throw Error('Enter a warning distance in bp. Use 0 to turn warnings off.')
   const rules=[]
   for(const row of rows){
     const spec=row.bp.trim(),label=row.label.trim()
     if(!spec&&!label)continue
-    if(!label||!/^\d+(?:\s*[+,]\s*\d+)*$/.test(spec))throw Error('Enter the required band sizes and a genotype for each rule.')
-    const sizes=spec.split(/[+,]/).map(Number).sort((a,b)=>a-b)
+    const sizes=sizesOf(spec)
+    if(!label||!sizes.length)throw Error('Enter the required band sizes and a genotype for each rule.')
     if(sizes.some(s=>!Number.isInteger(s)||s<1||s>1e7)||new Set(sizes).size!==sizes.length)throw Error('Enter distinct positive sizes in bp.')
     if(rules.some(rule=>rule.sizes.join()===sizes.join()))throw Error('Each band pattern can have only one genotype.')
     rules.push({sizes,label})
   }
   if(noBandLabel.trim())rules.push({sizes:[],label:noBandLabel.trim()})
   if(!rules.length)throw Error('Enter a band size and genotype or a label for No band detected.')
-  return rules
+  const ranges=bandRanges(rows,limits)
+  for(const [i,{bp,from,to}] of ranges.entries()){
+    if(![from,to].every(n=>Number.isInteger(n)&&n>=1&&n<=1e7))throw Error('Use positive whole numbers for range limits.')
+    if(from>bp||to<bp)throw Error('The range for '+bp+' bp must include '+bp+' bp.')
+    const prev=ranges[i-1]
+    if(prev&&(prev.to>from||prev.bp>=from))throw Error('The '+prev.bp+' and '+bp+' bp ranges overlap. Use the same boundary or leave a gap.')
+  }
+  return {rules,ranges,warning:+warning}
 }
 // Linear interpolation of log fragment size between adjacent known bands.
 // At the endpoints only sub-pixel rounding is accepted. Never extrapolate.
@@ -96,7 +119,7 @@ export function estimate(marks,d){
   }
   return null
 }
-export function classify(lanes,ladders,rules,tolerance){
+export function classify(lanes,ladders,{rules,ranges,warning}){
   const refs=[...ladders].sort((a,b)=>a.i-b.i)
   const noBand=rules.find(rule=>!rule.sizes.length)
   return lanes.map(({bands,readable},i)=>{
@@ -104,7 +127,7 @@ export function classify(lanes,ladders,rules,tolerance){
     if(refs.some(l=>l.i===i))return stop('Ladder')
     if(readable===false)return stop('Check alignment')
     if(!bands.length)return {why:'No band',values:[],label:noBand?.label||''}
-    if(!refs.length&&noBand)return stop(bands.some(b=>b.weak)?'Faint or broad':'Band detected')
+    if(!refs.length&&noBand)return stop(bands.some(b=>b.weak||b.irregular)?'Faint or broad':'Band detected')
     const left=refs.filter(l=>l.i<i).at(-1)||refs[0]
     const right=refs.find(l=>l.i>i)||refs.at(-1)
     if(!left||!right)return stop('No ladder')
@@ -116,9 +139,16 @@ export function classify(lanes,ladders,rules,tolerance){
       return Math.exp((1-t)*Math.log(a)+t*Math.log(z))
     })
     if(values.includes(null))return stop('Outside ladder',values)
-    if(bands.some(b=>b.weak))return stop('Faint or broad',values)
-    const matches=rules.filter(rule=>rule.sizes.length===values.length&&rule.sizes.every((bp,j)=>Math.abs(bp-values[j])<=tolerance+1e-7))
-    if(matches.length!==1)return stop(matches.length?'Ambiguous':'No matching rule',values)
-    return {values,label:matches[0].label,why:'Match'}
+    if(bands.some(b=>b.irregular))return stop('Check band width',values)
+    // At a shared endpoint the higher range wins. Allow only floating-point
+    // noise from interpolation, not rounding to the nearest whole bp.
+    const hit=values.map(v=>ranges.findLast(r=>v>=r.from-1e-7&&v<=r.to+1e-7))
+    const sizes=hit.map(r=>r?.bp)
+    const rule=rules.find(r=>r.sizes.length===sizes.length&&r.sizes.every((bp,j)=>bp===sizes[j]))
+    if(!rule)return stop('No matching rule',values)
+    const faint=bands.some(b=>b.weak)
+    const boundary=warning>0&&values.some((v,j)=>Math.min(v-hit[j].from,hit[j].to-v)<=warning+1e-7)
+    const why=[faint&&'Faint band',boundary&&'Near cutoff'].filter(Boolean).join(' · ')||'Match'
+    return {values,sizes,label:rule.label,why,faint,boundary}
   })
 }

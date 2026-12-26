@@ -23,5 +23,14 @@ class SaveTest {
         JpegFile.Save(path,Convert.ToBase64String(second),false);
         if(Convert.ToBase64String(File.ReadAllBytes(path))!=Convert.ToBase64String(second))throw new Exception("Overwrite failed");
         Console.WriteLine("PASS: Windows file writer, request decoding, duplicate names and replacement");
+        var xlsx=Path.Combine(dir,"annotations.xlsx");
+        string book=Convert.ToBase64String(File.ReadAllBytes("build/annotations.xlsx"));
+        JpegFile.SaveWorkbook(xlsx,book);
+        if(Convert.ToBase64String(File.ReadAllBytes(xlsx))!=book)throw new Exception("Excel write failed");
+        try{
+            JpegFile.SaveWorkbook(path,book);
+            throw new Exception("Invalid extension accepted");
+        }catch(IOException){}
+        Console.WriteLine("PASS: Windows Excel writer and extension check");
     }
 }

@@ -24,13 +24,38 @@ export function center(row,i){
 }
 const metric=document.createElement('canvas').getContext('2d')
 metric.font='bold 100px Arial'
-export function layout(gel,b) {
+// Cache a small luminance map per image. The display filter is evaluated
+// separately so it never affects the pixels or colours of a saved JPG.
+const maps=new WeakMap()
+function sampleLight(photo,x,y,brightness,contrast){
+  let pixels=maps.get(photo)
+  const n=128
+  if(!pixels){
+    const c=document.createElement('canvas')
+    c.width=c.height=n
+    const ctx=c.getContext('2d')
+    ctx.drawImage(photo,0,0,n,n)
+    pixels=ctx.getImageData(0,0,n,n).data
+    maps.set(photo,pixels)
+  }
+  const j=4*(clamp(Math.floor(y*n),0,n-1)*n+clamp(Math.floor(x*n),0,n-1))
+  const luma=.2126*pixels[j]+.7152*pixels[j+1]+.0722*pixels[j+2]
+  return (luma*brightness/100-127.5)*contrast/100+127.5>129
+}
+const fitText=(value,w,sz)=>Math.min(sz,w*91/Math.max(1,metric.measureText(value).width))
+export function layout(gel,b,display=false) {
   const items=[]
-  const white=gel.light?'#131824':'#FFFFFF', mint=gel.light?'#004B56':'#82F1D1'
-  function text(value,cx,cy,w,sz,color,id){
+  function text(value,cx,cy,w,sz,genotype,id){
     if(!value) return
-    const size=Math.min(sz,w*91/Math.max(1,metric.measureText(value).width))
-    items.push({value,cx,cy,w,size,color,id})
+    const light=sampleLight(gel.small,(cx+b.x)/gel.w,(cy+b.y)/gel.h,
+      display?gel.brightness??100:100,display?gel.contrast??100:100)
+    const color=genotype?(light?'#004B56':'#82F1D1'):(light?'#131824':'#FFFFFF')
+    const halo=light?'#FFFFFF':'#101220'
+    const size=fitText(value,w,sz)
+    const key=id.split(' ')[0]
+    // Use a well reference where the full text would be microscopic.
+    const short=size<.64*sz&&size<fitText(key,w,sz)&&id!=='Date'
+    items.push({value,cx,cy,w,size,color,halo,id,short,key,keySize:fitText(key,w,sz)})
   }
   gel.rows.forEach((r,k)=>{
     const p=(r.x2-r.x)/(r.n-1)
@@ -43,13 +68,13 @@ export function layout(gel,b) {
       const [x,y]=center(r,i)
       const cx=clamp(x-b.x,p*.46,b.w-p*.46)
       const cy=y-b.y
-      text(id,cx,cy-u*.412,p*.92,u*.294,white,name(k,i)+' ID')
-      text(gt,cx,cy+u*.4,p*.92,u*.255,mint,name(k,i)+' genotype')
+      text(id,cx,cy-u*.412,p*.92,u*.294,false,name(k,i)+' ID')
+      text(gt,cx,cy+u*.4,p*.92,u*.255,true,name(k,i)+' genotype')
     }
   })
   if(gel.date) {
     const sz=dateSize(gel),w=sz*5.85
-    text(gel.date,b.w-w/2-sz*.78,sz*1.2,w,sz,white,'Date')
+    text(gel.date,b.w-w/2-sz*.78,sz*1.2,w,sz,false,'Date')
   }
   return items
 }
@@ -67,17 +92,58 @@ function placement(b,w,h) {
   const scale=Math.min(w/b.w,h/b.h)
   return {x:(w-b.w*scale)/2,y:(h-b.h*scale)/2,scale}
 }
+// A separate key keeps the original photo clear. If the key cannot fit,
+// preserve the full inline text and warn before saving.
+function legend(items){
+  const lines=[]
+  metric.font='bold 100px Arial'
+  for(const item of items.filter(t=>t.short)){
+    const chunks=[]
+    let chunk=''
+    for(const ch of item.value){
+      if(metric.measureText(chunk+ch).width*.2>440){chunks.push(chunk);chunk=''}
+      chunk+=ch
+      if(chunks.length>40)return null
+    }
+    lines.push({id:item.id,chunks:[...chunks,chunk]})
+  }
+  return lines.reduce((y,l)=>y+42+l.chunks.length*25,70)>HEIGHT-20?null:lines
+}
 export function preview(gel,b,photo,canvas) {
   const width=canvas.width=WIDTH,height=canvas.height=HEIGHT
-  const c=canvas.getContext('2d'),{x,y,scale}=placement(b,width,height)
+  const items=layout(gel,b),lines=legend(items)
+  const c=canvas.getContext('2d'),{x,y,scale}=placement(b,width-(lines?.length?500:0),height)
+  const refs=!!lines?.length
   c.fillStyle='black';c.fillRect(0,0,width,height)
+  c.save()
   c.translate(x,y);c.scale(scale,scale)
   c.imageSmoothingQuality="high"
   c.drawImage(photo,0,0,b.w,b.h)
   c.textBaseline='middle';c.textAlign='center'
-  for(const {cx,cy,size,value,color} of layout(gel,b)){
-    c.fillStyle=color
+  c.lineJoin='round'
+  for(const t of items){
+    const size=refs&&t.short?t.keySize:t.size
+    const value=refs&&t.short?t.key:t.value
+    c.fillStyle=t.color
     c.font='bold '+size+'px Arial'
-    c.fillText(value,cx,cy)
+    c.lineWidth=size*.18
+    c.strokeStyle=t.halo
+    c.strokeText(value,t.cx,t.cy)
+    c.fillText(value,t.cx,t.cy)
   }
+  c.restore()
+  if(refs){
+    const left=width-470
+    c.fillStyle='#131420';c.fillRect(width-500,0,500,height)
+    c.fillStyle='white';c.font='bold 26px Arial';c.fillText('Label key',left,46)
+    let y=76
+    for(const line of lines){
+      c.fillStyle='#B6C6FF';c.font='bold 18px Arial';c.fillText(line.id,left,y+16)
+      c.fillStyle='white';c.font='bold 20px Arial'
+      y+=42
+      for(const chunk of line.chunks){c.fillText(chunk,left,y);y+=25}
+    }
+  }
+  return !lines?'Too many long labels for a key. Some labels will be small. Export Excel for full text.':
+    refs?'Long labels use well references. Full text appears in the JPG key.':''
 }
