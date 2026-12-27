@@ -62,6 +62,28 @@ export function saveTemplate(title,ladder,ruleset){
   return item
 }
 // Existing fixed-column presets also offer their component parts for other gels.
+let projectItems=[]
+const samePart=(a,b,key)=>JSON.stringify(a[key])===JSON.stringify(b[key])
+export function useProjectTemplates(items){
+  // Plans and gels save the two parts separately and often repeat the same
+  // template. Rejoin matching names only when each part has a single version.
+  const byName=new Map()
+  for(const source of items){
+    const item=configuration(source)
+    if(!byName.has(item.title))byName.set(item.title,new Map())
+    byName.get(item.title).set(JSON.stringify(item),item)
+  }
+  projectItems=[]
+  for(const [title,versions] of byName){
+    const list=[...versions.values()]
+    const ladder=list.find(t=>t.ladder)?.ladder||null
+    const ruleset=list.find(t=>t.ruleset)?.ruleset||null
+    const combined={title,ladder,ruleset}
+    if(list.every(t=>(!t.ladder||samePart(t,combined,'ladder'))&&(!t.ruleset||samePart(t,combined,'ruleset'))))
+      projectItems.push(combined)
+    else projectItems.push(...list)
+  }
+}
 export function library(){
   const items=[]
   for(const t of available(storage)){
@@ -82,7 +104,29 @@ export function library(){
       }
     }catch{/* Keep valid templates usable if a legacy record is damaged. */}
   }
+  for(const item of projectItems){
+    if(items.some(t=>t.title===item.title&&(!item.ladder||samePart(t,item,'ladder'))&&
+      (!item.ruleset||samePart(t,item,'ruleset'))))continue
+    let title=item.title
+    for(let n=1;items.some(t=>t.title===title);n++)title=item.title+' · file '+n
+    items.push(title===item.title?structuredClone(item):{...structuredClone(item),title,fileTitle:item.title})
+  }
   return items
+}
+
+// A saved copy may have the same name as a different local template.
+// Compare the selected part only, since a template can contain both parts.
+export function partOptions(items,key,saved){
+  const list=items.filter(t=>t[key])
+  let index=-1
+  if(saved){
+    index=list.findIndex(t=>(t.title===saved.title||t.fileTitle===saved.title)&&samePart(t,saved,key))
+    if(index<0){
+      const title=list.some(t=>t.title===saved.title)?saved.title+' · saved':saved.title
+      index=list.push({...saved,title})-1
+    }
+  }
+  return {list,index}
 }
 
 export function assignSizes(ref,ladder){

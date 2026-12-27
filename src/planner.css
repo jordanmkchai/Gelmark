@@ -1,7 +1,38 @@
 /* Bench planning and print sheets */
 #benchPaper{display:none}
 .start .startActions{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
-#openBench{height:44px;color:var(--dark);border-color:#959ed5}
+#openProject,#openBench{height:44px;color:var(--dark);border-color:#959ed5}
+#empty .privacy .ico{flex-shrink:0}
+#empty .privacy{line-height:1.5}
+.startLinks,.localChoice,.projectTools{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.localChoice{color:var(--muted);font-size:13px;cursor:pointer}
+.localChoice input{accent-color:var(--accent);width:16px;height:16px;cursor:pointer}
+#empty .localChoice{margin:12px auto 0;flex-wrap:nowrap}
+.start .startLinks button,.start:has(#trySample) .startLinks #openTemplates,.start .startLinks #trySample{margin:8px 0 0;font-size:14px}
+.start .startLinks #trySample{font-size:14px}
+.projectTools{justify-content:flex-start;gap:6px 12px;margin:0 0 10px}
+.projectTools button{height:34px;padding:0 10px;font-size:13px}
+.actions #saveProject{color:var(--dark);background:var(--soft);border-color:#959ed5}
+@media(max-width:830px){
+  .actions #saveProject span{display:none}
+  .actions #saveProject{width:34px;padding:0}
+  .actions button#saveProject .ico,.actions button#export .ico{display:block}
+}
+@media(max-width:560px){
+  .actions{flex-wrap:wrap;justify-content:center}
+  header{height:auto;min-height:var(--head)}
+  .bar.wrap{flex-wrap:wrap;min-height:var(--head);padding-block:5px}
+  .actions #saveProject{width:30px}
+}
+.projectTools #draftStatus{overflow-wrap:anywhere}
+@media(max-width:680px){
+  .projectTools{gap:5px 7px}
+  .projectTools #draftStatus{margin:0}
+  .start .startActions{flex-direction:column;width:100%}
+  .start .startActions button{width:min(280px,100%)}
+  .start .startLinks{gap:0 5px}
+  .start .startLinks button{padding:0 5px}
+}
 #planShelf{width:min(540px,100%);margin:24px auto;text-align:left}
 #planShelf:empty{display:none}
 #planShelf h2{font-size:15px;margin-bottom:10px}
@@ -42,6 +73,53 @@ dialog.benchDialog[open]{display:flex;flex-direction:column;width:min(96%,1130px
 #gelGrid b{display:flex;justify-content:space-between;margin:8px 0 4px}
 #gelGrid span{color:var(--dark)}
 #gelGrid output,#matchGrid strong{display:block;overflow-wrap:anywhere;white-space:normal;font:600 14px 'Segoe UI',sans-serif;color:var(--ink)}
+.experimentActions,.seriesHeading,#gelTabs,#sourcePicker,#repeatNotice,.importFooter{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.experimentActions{margin:14px 0 16px}
+.experimentActions #benchSummary{flex:1 1 220px;margin:0;overflow-wrap:anywhere;font-size:13px}
+#importSamples{background:var(--soft);border-color:#a9b2eb;color:var(--dark)}
+#plateGrid .unplaced{border-color:#d49136;background:#fff5e6}
+.platePanel summary{cursor:pointer;font-weight:650;font-size:17px;letter-spacing:-.3px}
+.seriesHeading{justify-content:space-between;margin:18px 0 9px}
+.seriesHeading h3{margin:0}
+#gelTabs{flex-wrap:nowrap;overflow-x:auto;padding:3px 3px 7px;scroll-padding:3px}
+#gelTabs button{flex:none;color:var(--ink);border-radius:7px;font-size:14px}
+#gelTabs span{font:500 12px var(--mono);opacity:.8}
+#gelTabs [aria-pressed=true]{color:white;background:var(--accent);border-color:var(--accent)}
+#gelGrid .laneSource{display:block;width:100%;padding:0 3px 5px;background:none;border:0;text-align:left;box-shadow:none;white-space:normal;height:auto;color:inherit}
+#gelGrid .laneSource:enabled:hover{background:var(--soft)}
+#gelGrid .laneSource:disabled{opacity:1}
+#gelGrid .assigned{border-color:var(--accent);background:var(--soft)}
+#gelGrid .laneSource b{column-gap:2px}
+#gelGrid .laneSource output{line-height:1.3}
+#sourcePicker,#repeatNotice{padding:10px 12px;background:var(--soft);border-radius:9px;font-size:13px;overflow-wrap:anywhere;margin-bottom:9px}
+#sourcePicker label{min-width:0;flex:1 1 170px}
+#sourcePicker select{display:block;width:100%;margin-top:3px}
+#repeatNotice span{flex:1 1 250px;max-height:94px;overflow:auto}
+#repeatNotice:not(.accepted){background:#fff1db;color:var(--attention)}
+dialog.importDialog[open]{width:min(94%,780px);max-height:91dvh;display:flex;flex-direction:column;overflow:hidden}
+.importDialog .heading{padding-bottom:12px;border-bottom:1px solid var(--border);flex-shrink:0}
+#importCancel{font-size:22px}
+.importBody{padding:12px 22px 18px;overflow:auto;min-height:0}
+.importBody p{margin:3px 0 12px;overflow-wrap:anywhere;font-size:13px;line-height:1.5;color:var(--muted)}
+.importBody .benchBar{margin:10px 0;align-items:flex-end}
+.importBody .pack{display:flex;align-items:center;gap:7px;min-height:38px}
+#importSummary{background:var(--soft);border-radius:7px;padding:10px 12px;font-size:14px;margin-bottom:10px;overflow-wrap:anywhere}
+#importSummary.warning{background:#fff1db;color:var(--attention)}
+#importPreview{overflow:auto;max-height:36dvh;border:1px solid var(--border);border-radius:8px}
+#importPreview:empty{display:none}
+#importPreview table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.4;text-align:left}
+#importPreview thead{position:sticky;top:0;background:#f4f5fa;color:var(--muted)}
+#importPreview td,#importPreview th{padding:7px 10px;text-align:left;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--border)}
+#importPreview small{color:var(--attention);font-size:12px}
+.importFooter{border-top:1px solid var(--border);padding:13px 20px;justify-content:flex-end;flex-shrink:0}
+.importFooter label{margin-right:auto;flex-wrap:nowrap}
+@media(max-width:650px){
+  .importBody,.importFooter{padding:11px}
+  .importBody .benchBar label{flex-basis:110px}
+  .experimentActions button,#sourcePicker button,.importFooter button{font-size:12px;padding-inline:9px}
+  .experimentActions #benchSummary{flex-basis:100%}
+  #importPreview table{min-width:368px}
+}
 .matchChoose>div{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 .matchChoose p,#matchActions p{margin:0}
 .matchPhoto{background:#181928;padding:6px;border-radius:10px}
@@ -71,8 +149,7 @@ dialog.benchDialog[open]{display:flex;flex-direction:column;width:min(96%,1130px
 @media(max-width:550px){
   .benchDialog #buttons:has(#planPdf){display:grid;grid-template-columns:minmax(135px,1.3fr) minmax(100px,1fr)}
   #buttons:has(#planPdf) #benchMessage{grid-column:1/-1}
-  #planSave{grid-row:3;grid-column:1}
-  #buttons:has(#planUpload[hidden]) #planSave{grid-column:1/-1}
+  #buttons:has(#planPdf) #planUpload{grid-column:1/-1}
   .pdfControls select{font-size:12px;padding-inline:2px;max-width:60px}
   .pdfControls #planPdf{flex:1}
 }

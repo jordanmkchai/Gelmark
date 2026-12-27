@@ -33,6 +33,7 @@ const fixture=require('./gel.cjs')
         }
       },desktop)
       await page.goto(url)
+      await page.check('#autosaveHome')
       const img=await fixture(page)
       const q=s=>page.locator(s),click=s=>q(s).click(),field=w=>page.getByLabel(w,{exact:true})
       const shot=async s=>{if(!desktop)await page.screenshot({path:'build/bench-'+s+'.png'})}
@@ -109,6 +110,7 @@ const fixture=require('./gel.cjs')
       }
       await click('#close')
       await page.reload()
+      await page.check('#autosaveHome')
       await q('#files').setInputFiles(img)
       await q('#matchPlan').waitFor()
       assert.equal(await q('#matchPlan').inputValue(),planID)

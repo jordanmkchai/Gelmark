@@ -39,6 +39,8 @@ const fixture=require('./gel.cjs')
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
       await page.screenshot({path:'build/web-'+width+'.png'})
     }
+    assert.equal(await page.isChecked('#autosaveHome'),false)
+    await page.check('#autosaveHome')
     await click('#trySample')
     await page.locator('#export:enabled').waitFor()
     assert.match(await page.locator('#found').innerText(),/24 wells/)

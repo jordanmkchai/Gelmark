@@ -88,6 +88,14 @@ namespace Gelmark {
                 web.WebMessageReceived+=(s,e)=>{
                     if(e.Source!=Page)return;
                     string action=e.TryGetWebMessageAsString();
+                    if(action.StartsWith("project:",StringComparison.Ordinal)){
+                        if(action.StartsWith("project:start:",StringComparison.Ordinal)){
+                            if(saving||picking){Send(new {type="project",problem="Finish the open dialog first."});return;}
+                            saving=true;
+                            BeginInvoke(new Action(()=>ProjectAction(action)));
+                        }else if(project!=null)ProjectAction(action);
+                        return;
+                    }
                     bool pdf=action.StartsWith("pdf:",StringComparison.Ordinal);
                     if(pdf||action.StartsWith("xlsx:",StringComparison.Ordinal)){
                         if(picking||saving){Send(new {type=pdf?"pdf":"excel",saved=false,problem="Finish the open dialog first."});return;}
@@ -112,6 +120,7 @@ namespace Gelmark {
                 web.DownloadStarting+=(s,e)=>e.Cancel=true;
                 web.ProcessFailed+=(s,e)=>{
                     var kind=e.ProcessFailedKind;
+                    if(project!=null && kind==CoreWebView2ProcessFailedKind.RenderProcessExited)ProjectAction("project:abort");
                     if(kind==CoreWebView2ProcessFailedKind.RenderProcessExited ||
                         kind==CoreWebView2ProcessFailedKind.BrowserProcessExited)
                         BeginInvoke(new Action(()=>Launcher.Report(new Exception("The Windows image view stopped. Please reopen Gelmark. "+kind))));
@@ -151,6 +160,43 @@ namespace Gelmark {
             Send(new {type="images", files, problem});
         }
 
+        ProjectFile project;
+        void ProjectAction(string action){
+            string problem=null, status="cancelled";
+            try{
+                if(action.StartsWith("project:start:",StringComparison.Ordinal)){
+                    long length=Int64.Parse(action.Substring(14),System.Globalization.CultureInfo.InvariantCulture);
+                    using(var picker=new SaveFileDialog()){
+                        picker.Title="Save Gelmark project";
+                        picker.Filter="Gelmark project (*.gelmark)|*.gelmark";
+                        picker.DefaultExt="gelmark";
+                        picker.FileName="Gelmark.gelmark";
+                        picker.RestoreDirectory=true;
+                        picker.OverwritePrompt=true;
+                        if(picker.ShowDialog(this)==DialogResult.OK){
+                            project=new ProjectFile(picker.FileName,length);
+                            status="ready";
+                        }
+                    }
+                }else if(action.StartsWith("project:data:",StringComparison.Ordinal)){
+                    project.Append(action.Substring(13));
+                    status="ready";
+                }else if(action=="project:finish"){
+                    project.Finish();
+                    status="saved";
+                }
+            }catch(Exception ex){problem=ex.Message;}
+            finally{
+                if(status!="ready"){
+                    saving=false;
+                    if(project!=null){
+                        try{project.Dispose();}catch(IOException){}
+                        project=null;
+                    }
+                }
+                if(action!="project:abort")Send(new {type="project",status,problem});
+            }
+        }
         void SaveDocument(string action,bool pdf){
             bool saved=false;
             string problem=null;
@@ -228,7 +274,7 @@ namespace Gelmark {
                     MessageBox.Show(this,"Wait for saving to finish.","Gelmark");
                     e.Cancel=true;
                 }else if(dirty){
-                    e.Cancel=MessageBox.Show(this,"Close without exporting your changes?","Gelmark",
+                    e.Cancel=MessageBox.Show(this,"Close without saving your project changes?","Gelmark",
                         MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes;
                 }
             }

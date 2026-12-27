@@ -1,7 +1,7 @@
 import {profiles,validateLadder,parseRules,classify} from './bands.js'
 import {ruleInputs,bindRuleInputs} from './rule-inputs.js'
 import {editTemplates,templateOptions} from './template-editor.js'
-import {library,assignSizes,fromRef,ruleSpec,saveTemplate,sizeText} from './templates.js'
+import {library,assignSizes,fromRef,ruleSpec,saveTemplate,sizeText,partOptions} from './templates.js'
 import {createReview} from './review.js'
 import {letter,name} from './layout.js'
 import {presets,savePreset,presetOptions,projectPreset,applyCalls} from './presets.js'
@@ -52,7 +52,7 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
   const original=lanes.map(l=>l.bands)
   const images=lanes.map(l=>strip(g,l))
   const saved=row.analysis
-  const plan=row.analysisTemplates
+  const defaults=row.analysisTemplates
   let pendingLadder=null,loadedRules='',notice=''
   const draft=structuredClone(saved||{ladders:[],rules:[blankRule(),blankRule()],limits:{},noBandLabel:'',warning:2,edits:{}})
   const syncBands=()=>lanes.forEach((lane,i)=>lane.bands=draft.edits[i]??original[i])
@@ -85,27 +85,32 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
     }
     return ref
   }
-  function usePlan(){
-    if(plan.ladder){
-      const indices=row.bench?.flatMap((slot,i)=>slot.role==='ladder'&&i<lanes.length?[i]:[])||[]
+  function addMappedLadders(){
+    for(const [i,slot] of (row.bench||[]).entries()){
+      if(slot?.role==='ladder'&&!slot.recheck&&i<lanes.length)addRef(i)
+    }
+    active=ladders[0]
+  }
+  function useDefaults(){
+    if(defaults.ladder){
       // Keep existing markers on an edited row. New rows use the confirmed map.
       if(!ladders.length){
-        pendingLadder=plan.ladder
-        for(const i of indices)addRef(i)
+        pendingLadder=defaults.ladder
+        addMappedLadders()
       }else{
         // A failed reload leaves every existing ladder and rule untouched.
         const next=structuredClone(ladders)
         for(const ref of next){
-          try{assignSizes(ref,plan.ladder.ladder)}
+          try{assignSizes(ref,defaults.ladder.ladder)}
           catch(e){throw Error(laneName(ref.i)+' · '+e.message)}
         }
-        pendingLadder=plan.ladder
+        pendingLadder=defaults.ladder
         ladders.splice(0,ladders.length,...next)
       }
       active=ladders[0]
       reviewedDraft=undefined
     }
-    if(plan.ruleset)loadRules(plan.ruleset)
+    if(defaults.ruleset)loadRules(defaults.ruleset)
   }
   function commit(calls){
     record()
@@ -210,17 +215,18 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
   }
   function reference(){
     const list=presets()
-    const linked=[plan?.ladder?.title,plan?.ruleset?.title].filter(Boolean)
-    $('analysisBody').innerHTML='<div class="templateHeader"><span>'+(linked.length?'Plan · '+esc([...new Set(linked)].join(' / ')):'Reuse ladder sizes in any well')+'</span>'+
-      (linked.length?'<button id="loadPlanAnalysis" class="plain">Load plan settings</button>':'')+
+    const linked=[defaults?.ladder&&'Ladder · '+defaults.ladder.title,defaults?.ruleset&&'Rules · '+defaults.ruleset.title].filter(Boolean)
+    $('analysisBody').innerHTML='<div class="templateHeader"><span>'+(linked.length?'Gel defaults · '+esc(linked.join(' / ')):'Reuse ladder sizes in any well')+'</span>'+
+      (linked.length?'<button id="loadPlanAnalysis" class="plain">Load gel settings</button>':'')+
       '<button id="manageTemplates" class="plain">Analysis templates</button></div>'+
       (list.length?'<div class="presetLine"><select id="presetChoice" aria-label="Saved preset">'+presetOptions(list,esc)+'</select><button id="usePreset">Load preset</button></div>':'')+
+      (saved&&linked.length?'<p class="fine">This row has a saved analysis. Load gel settings to try the selected templates before applying changes.</p>':'')+
       '<p>Select the DNA ladder columns. Click a selected column to edit its sizes.</p>'+
       '<div id="lanePicker"></div><div id="ladderDetail"></div>'+
       (saved&&Object.keys(row.autoCalls||{}).length?'<p class="fine">Saving ladders only clears earlier automatic calls for this row. Manual labels are kept.</p>':'')
     $('manageTemplates').onclick=()=>editTemplates(esc,()=>drawLadder())
     if($('loadPlanAnalysis'))$('loadPlanAnalysis').onclick=()=>{
-      try{usePlan();drawLadder()}catch(e){error(e.message)}
+      try{useDefaults();drawLadder()}catch(e){error(e.message)}
     }
     if(list.length)$('usePreset').onclick=()=>{
       const p=list[+$('presetChoice').value]
@@ -260,9 +266,7 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
       return
     }
     const ref=active,lane=lanes[ref.i]
-    const options=library().filter(t=>t.ladder)
-    if(pendingLadder&&!options.some(t=>t.title===pendingLadder.title))options.unshift(pendingLadder)
-    const selected=options.findIndex(t=>t.title===pendingLadder?.title)
+    const {list:options,index:selected}=partOptions(library(),'ladder',pendingLadder)
     target.innerHTML='<div class="refHeading"><strong>'+laneName(ref.i)+' · DNA ladder</strong>'+
       '<button class="plain" id="unmark">Remove ladder</button></div>'+
       (options.length?'<div class="presetLine sizeChoices"><select aria-label="Ladder template" id="ladderChoice">'+templateOptions(options,esc,selected)+'</select>'+
@@ -385,11 +389,13 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
   }
   function ruleForm(){
     const sized=ladders.length>0
-    const list=library().filter(p=>p.ruleset&&(sized||p.ruleset.noBandLabel))
-    if(plan?.ruleset&&(sized||plan.ruleset.ruleset.noBandLabel)&&!list.some(t=>t.title===plan.ruleset.title))list.unshift(plan.ruleset)
+    const preferred=defaults?.ruleset
+    const {list,index}=partOptions(library().filter(p=>sized||p.ruleset?.noBandLabel),'ruleset',
+      sized||preferred?.ruleset.noBandLabel?preferred:null)
+    const chosen=loadedRules===preferred?.title?index:list.findIndex(t=>t.title===loadedRules)
     $('analysisBody').innerHTML='<div class="ruleTitle"><strong>'+(sized?'Match band patterns to genotypes':'Label wells without a detected band')+'</strong>'+
       (previous&&(sized||previous.noBandLabel.trim())?'<button id="reuse">Use last rules</button>':'')+'</div>'+
-      (list.length?'<div class="presetLine"><select id="ruleChoice" aria-label="Rule preset">'+templateOptions(list,esc,list.findIndex(t=>t.title===loadedRules))+'</select><button id="useRules">Load rules</button></div>':'')+
+      (list.length?'<div class="presetLine"><select id="ruleChoice" aria-label="Rule preset">'+templateOptions(list,esc,chosen)+'</select><button id="useRules">Load rules</button></div>':'')+
       ruleInputs(draft,sized,esc)+
       '<div class="presetLine">'+
       '<input id="presetName" maxlength="60" placeholder="Preset name" aria-label="Preset name"><button id="saveRuleTemplate">Save rules only</button><button id="savePreset">Save preset</button></div><p id="presetStatus" class="fine" role="status">Presets include rules and ladder sizes. Check each new image before applying.</p>'
@@ -422,7 +428,10 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
     }
     bindRuleInputs($('analysisBody'),draft,sized,esc,error)
   }
-  if(!saved&&plan)usePlan()
+  if(!saved){
+    if(defaults)useDefaults()
+    if(!defaults?.ladder)addMappedLadders()
+  }
   if(direct&&row.review&&(ladders.length||draft.noBandLabel.trim())){
     step=1
     render()

@@ -10,7 +10,7 @@ const packageRel='http://schemas.openxmlformats.org/package/2006/relationships'
 const header=['Image','Date','Well','Sample ID','Genotype','Estimated bp','Rule (bp)','Review status','Band edits','Image ID','Gelmark version','Row settings','Edited positions (px)']
 function* records(gels){
   const mapped=gels.some(g=>g.rows.some(row=>row.bench))
-  yield mapped?[...header,'Bench plan','Plan code','Plan date','Plate well','Planned lane','Planned ID','Lane role','Plan check']:header
+  yield mapped?[...header,'Bench plan','Plan code','Plan date','Plate well','Planned lane','Planned ID','Lane role','Plan check','Gel number']:header
   for(const g of gels)for(const [k,row] of g.rows.entries()){
     const a=row.analysis
     const settings=a?JSON.stringify({rules:a.rules,limits:a.limits,noBandLabel:a.noBandLabel,warning:a.warning,
@@ -26,7 +26,7 @@ function* records(gels){
         g.imageId,GELMARK_VERSION,settings,a?.edits?.[i]?.map(m=>m.d).join(', ')||'']
       if(mapped){
         const b=linkedEntry(g,k,i)
-        fields.push(...(b?[b.title,b.code,b.date,b.from,b.well,b.id,b.role,b.changed?'Check mapping':b.well===b.actual?'Confirmed':'Moved']:Array(8).fill('')))
+        fields.push(...(b?[b.title,b.code,b.date,b.from,b.well,b.id,b.role,b.changed?'Check mapping':b.well===b.actual?'Confirmed':'Moved',String(b.gelNumber||1)]:Array(9).fill('')))
       }
       yield fields
     }
@@ -52,7 +52,7 @@ export function workbook(gels){
     '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1"/></cellXfs>'+
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
   const widths=[32,15,10,20,20,28,20,36,15,40,18,48,28]
-  if(gels.some(g=>g.rows.some(row=>row.bench)))widths.push(32,15,15,14,16,20,14,20)
+  if(gels.some(g=>g.rows.some(row=>row.bench)))widths.push(32,15,15,14,16,20,14,20,14)
   const cols=widths.map((width,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+width+'" customWidth="1"/>').join('')
   const rows=[]
   for(const record of records(gels)){

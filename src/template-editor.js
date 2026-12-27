@@ -1,17 +1,19 @@
 // Copyright (c) 2026 Jordan Chai
-import {library,saveTemplate,ladderSpec,sizeText} from './templates.js'
+import {saveProject} from './project.js'
+import {saveMessage} from './project-file.js'
+import {library,configuration,saveTemplate,ladderSpec,sizeText,partOptions,planSettings} from './templates.js'
 import {ruleInputs,bindRuleInputs} from './rule-inputs.js'
 
 export function templateOptions(items,esc,index=-1){
   return items.map((t,j)=>'<option value="'+j+'" '+(index===j?'selected':'')+'>'+esc(t.title)+'</option>').join('')
 }
 
-export function editTemplates(esc,onSave=()=>{}){
+export function editTemplates(esc,onSave=()=>{},fromFile=false,initialPart=null){
   const modal=document.createElement('dialog')
   modal.className='libraryDialog'
   modal.setAttribute('aria-labelledby','libraryTitle')
   modal.innerHTML='<div class="heading"><h2 id="libraryTitle">Analysis templates</h2><button id="libraryClose" aria-label="Close templates" class="plain square">×</button></div>'+
-    '<div class="libraryBody"><div class="libraryFields"><label>Saved on this device<select id="libraryList"></select></label>'+
+    '<div class="libraryBody"><div class="libraryFields"><label>Available templates<select id="libraryList"></select></label>'+
     '<label>Template name<input id="templateName" maxlength="60" placeholder="Name this template" autocomplete="off"></label></div>'+
     '<div class="libraryTypes"><label><input type="checkbox" id="withLadder" checked> Ladder sizes</label>'+
     '<label><input type="checkbox" id="withRules"> Genotype rules</label></div>'+
@@ -19,7 +21,7 @@ export function editTemplates(esc,onSave=()=>{}){
     '<textarea rows="3" id="templateSizes" placeholder="Enter sizes separated by commas, spaces or lines"></textarea>'+
     '<p class="fine">Enter at least two increasing sizes. Use a dash for an unknown marker. Each image keeps its own positions.</p><div id="sizePreview"></div></section>'+
     '<section id="ruleSection" hidden></section></div>'+
-    '<div class="libraryFooter"><div role="status" id="libraryMessage"></div><button id="libraryDone">Done</button><button id="storeTemplate" class="primary">Save template</button></div>'
+    '<div class="libraryFooter"><div role="status" id="libraryMessage"></div><button id="libraryDone">Done</button><button id="templateProject">Save project</button><button id="storeTemplate" class="primary">Save template</button></div>'
   document.body.append(modal)
   const $=id=>modal.querySelector('#'+id)
   let items=[],draft,dirty=false,current=''
@@ -56,8 +58,8 @@ export function editTemplates(esc,onSave=()=>{}){
     $('libraryList').innerHTML='<option value="-1">New template</option>'+templateOptions(items,esc)
     $('libraryList').value=current
     $('templateName').value=t?.title||''
-    $('withLadder').checked=!t||!!t.ladder
-    $('withRules').checked=!!t?.ruleset
+    $('withLadder').checked=t?!!t.ladder:initialPart!=='ruleset'
+    $('withRules').checked=t?!!t.ruleset:initialPart==='ruleset'
     $('templateSizes').value=t?.ladder?sizeText(t.ladder):''
     $('storeTemplate').textContent=t?'Save as new':'Save template'
     draft=structuredClone(t?.ruleset||{rules:[{bp:'',label:''},{bp:'',label:''}],limits:{},warning:2,noBandLabel:''})
@@ -80,6 +82,16 @@ export function editTemplates(esc,onSave=()=>{}){
     if(e.target!==$('libraryList')){dirty=true;message('')}
   }
   $('ruleSection').onclick=e=>{if(e.target.closest('button'))dirty=true}
+  $('templateProject').onclick=async()=>{
+    try{
+      const item=configuration({title:$('templateName').value.trim(),ladder:$('withLadder').checked?readSizes():null,ruleset:$('withRules').checked?draft:null})
+      modal.inert=true
+      const result=await saveProject({templates:[item]},item.title)
+      if(result!=='cancelled')dirty=false
+      message(saveMessage(result))
+    }catch(e){message(e.message,true)}
+    finally{modal.inert=false}
+  }
   $('storeTemplate').onclick=()=>{
     try{
       const item=saveTemplate($('templateName').value,$('withLadder').checked?readSizes():null,$('withRules').checked?draft:null)
@@ -90,23 +102,46 @@ export function editTemplates(esc,onSave=()=>{}){
   $('libraryClose').onclick=$('libraryDone').onclick=()=>{if(canLeave())modal.close()}
   modal.oncancel=e=>{if(!canLeave())e.preventDefault()}
   modal.onclose=()=>modal.remove()
-  open()
+  if(fromFile){
+    const choices=library()
+    open(choices.find(t=>JSON.stringify(t)===JSON.stringify(fromFile))||choices.at(-1))
+  }else open()
+  if(fromFile)message('Project template · Available in this window. Save as new to keep a copy in this profile.')
   modal.showModal()
 }
 
+// Change one part at a time. A combined template never replaces the other choice.
+export function gelTemplateFields(target,settings,esc,onChange){
+  const items=library()
+  for(const [key,id,create] of [['ladder','gelLadder','New ladder…'],['ruleset','gelRules','New rules…']]){
+    const field=target.querySelector('#'+id)
+    const {list,index}=partOptions(items,key,settings?.[key])
+    field.innerHTML='<option value="-1">Set manually</option>'+templateOptions(list,esc,index)+
+      '<option value="new">'+create+'</option>'
+    field.title=field.selectedOptions[0].textContent+' · Starting value for new rows on this image'
+    function choose(item){
+      if(item&&!item[key])return
+      onChange(planSettings({...settings,[key]:item}))
+    }
+    field.onchange=()=>{
+      if(field.value==='new'){
+        field.value=String(index)
+        editTemplates(esc,choose,false,key)
+      }else choose(list[+field.value])
+    }
+  }
+}
+
 export function planTemplateFields(target,plan,esc,changed){
-  target.innerHTML='<div class="benchBar"><label>Ladder template<select id="planLadder"></select></label>'+
-    '<label>Genotype rules<select id="planRules"></select></label><button id="newTemplate">Analysis templates</button></div>'+
-    '<p>Optional · Mark ladder lanes on the gel map. Check each ladder again on the uploaded image.</p>'
+  target.innerHTML='<div class="benchBar"><label>Ladder prefill (optional)<select id="planLadder"></select></label>'+
+    '<label>Rule prefill (optional)<select id="planRules"></select></label><button id="newTemplate">Analysis templates</button></div>'+
+    '<p>Mark ladder wells on the map. Choose or change the ladder and rules separately for each gel after upload.</p>'
   function populate(){
     const items=library()
     for(const [key,id] of [['ladder','planLadder'],['ruleset','planRules']]){
       const field=target.querySelector('#'+id),saved=plan.analysisTemplates?.[key]
-      const list=items.filter(item=>item[key])
-      // Keep a saved plan independent of the library, including on older plans.
-      let index=list.findIndex(item=>item.title===saved?.title&&JSON.stringify(item[key])===JSON.stringify(saved[key]))
-      if(saved&&index<0){index=list.length;list.push(saved)}
-      field.innerHTML='<option value="-1">None</option>'+templateOptions(list,esc,index)
+      const {list,index}=partOptions(items,key,saved)
+      field.innerHTML='<option value="-1">Choose after upload</option>'+templateOptions(list,esc,index)
       field.onchange=()=>{
         const item=list[+field.value]
         plan.analysisTemplates??={}

@@ -6,19 +6,32 @@ Copyright © 2026 Jordan Chai.
 
 [Citation details](CITATION.cff) · [Jordan Alexander Chai Ming Kang on ORCID](https://orcid.org/0009-0009-5016-5675)
 
-[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark for Windows x64](https://jordanchaibuilds.com/downloads/gelmark-2.1.0/Gelmark-2.1-Windows-x64.zip)
+[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark for Windows x64](https://jordanchaibuilds.com/downloads/gelmark-2.2.0/Gelmark-2.2-Windows-x64.zip)
 
-Gelmark helps you plan a plate, match sample IDs to gel lanes, review genotype suggestions and export results. Version 2.1.0 is a research beta for web browsers and Windows x64. All image processing runs on your device. The Windows app exports one 1920 × 1080 JPG per image. Labels and the optional date become part of the JPG. Black margins preserve the gel's aspect ratio.
+Gelmark helps you plan multiple gels, import sample IDs from Excel or CSV, match samples to lanes, review genotype suggestions and export results. Version 2.2.0 is a research beta for web browsers and Windows x64. All image processing runs on your device. The Windows app exports one 1920 × 1080 JPG per image. Labels and the optional date become part of the JPG. Black margins preserve the gel's aspect ratio.
 
 ## Use Gelmark Web
 
 Open the web app in a recent desktop browser and choose **Try a sample gel** to explore a synthetic example, or select your own images. The Gelmark logo returns to the project page. You can review wells, edit ranges and export JPGs and Excel without signing in. Multiple JPGs download together as a ZIP.
 
-Images and drafts stay in local browser storage. Other people using the same browser profile may be able to reopen them. Clearing site data or ending a private session can remove drafts. Save exports separately and keep the original images.
+Your work stays on your computer. Nothing is uploaded to our servers.
+
+## Portable projects
+
+**Save project** creates a `.gelmark` file. Use **Open project** on the start screen or below an open image. You can also drop a project into Gelmark. Gelmark 2.2 for web and Windows uses the same file format. You can reopen a saved plan on another computer and add images after the experiment.
+
+- **Before a run**, open **Plate & gel planner**. Choose **Save project** to keep this plan, its code and assigned templates in a file. Print the sheet. Reopen the file on the bench computer, select **Upload gel** and check the lane order.
+- **During review**, apply edits before saving. The toolbar button or Ctrl+S saves every open original image, its labels, calibration, applied review decisions, linked plans and their settings. Reopening recreates the previews. Unrelated drafts, the rest of your template library and undo history stay out of the file.
+- **For a reusable template**, use **Save project** in **Analysis templates**. This saves just the selected ladder sizes and rules. Opening a template makes it available in that window. To keep it in the profile, save a new copy.
+- **Choosing a folder** depends on the browser. Windows and supported browsers open a save dialog. Others download a copy. Check that the file finished saving before closing Gelmark. Changes to an open project require another save.
+
+Project files include original image bytes and sample IDs. Keep them in a trusted location. They are unencrypted. The current limits are 1 GiB per project, 128 MiB per image and 16 MiB of metadata. Integrity checks catch accidental changes. Keep separate backups.
+
+**Autosave drafts** starts off each session. Selecting it stores recovery copies of images, applied edits and linked plans in this browser or app profile. Existing local drafts remain available. Turning off autosave leaves earlier drafts intact. **Save plan**, **Save template** and presets also store explicit local copies. Other users of this profile may see them. Clearing the profile or ending a private session may erase them.
 
 ## Run on Windows
 
-Check the [SHA-256 checksum](https://jordanchaibuilds.com/downloads/gelmark-2.1.0/Gelmark-2.1-Windows-x64.zip.sha256), extract the ZIP and open **Gelmark-2.1.exe**. Use 64-bit Windows 10 or 11 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. The executable is unsigned.
+Check the [SHA-256 checksum](https://jordanchaibuilds.com/downloads/gelmark-2.2.0/Gelmark-2.2-Windows-x64.zip.sha256), extract the ZIP and open **Gelmark-2.2.exe**. Use 64-bit Windows 10 or 11 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. The executable is unsigned.
 
 Open images, review the detected wells and enter IDs and genotypes. Check automatic suggestions against the original image. Keep your original images separately.
 
@@ -36,7 +49,7 @@ Open images, review the detected wells and enter IDs and genotypes. Check automa
 - In **Adjust wells**, drag a row endpoint or Tab to it and use the arrow keys. Hold Shift to move 10 pixels.
 - Use the sun icon for brightness and contrast. Adjustments change the viewer and enlarged lanes only. Detection and JPG export use the original pixels.
 - Undo or redo up to 40 edits with the toolbar, Ctrl+Z or Ctrl+Y. A batch counts as one edit. Inside lane review, use its own Undo and Redo controls.
-- Look for **Saved locally** below the viewer. Original images and applied edits are stored in the local WebView2 profile. Select **Resume a session** on the next launch. Open dialog changes need to be applied first. Undo history lasts until the session closes.
+- When you enable autosave, look for **Saved locally** below the viewer. Select **Resume a session** on the next launch to reopen a draft. Choose **Save project** to keep a separate portable copy.
 - To remove a saved session, use the trash icon beside it on the start screen and confirm. Clearing application storage can also remove sessions and presets. Keep exports separately.
 - **Excel** saves one row per well across every image. The workbook keeps sample IDs and genotype labels as text and includes review status, a per-image ID, app version, row settings and edited positions. Two imports with identical filenames get different IDs.
 - **Export JPG** saves annotated images separately. Long labels use well references and a full-text key beside the image. Expand **Full labels** under the editor to read them. If a key would overflow, the JPG preview warns about small labels. Excel keeps the full text.
@@ -61,26 +74,41 @@ In **Edit bands**, click the enlarged strip to add a band. Select a numbered mar
 
 ## Plan a run and match an image
 
-1. Open **Plate & gel planner**. Choose a 96- or 384-well plate, a gel, or both. Enter IDs or paste a column or grid from a spreadsheet. Check empty positions, ladder lanes and loading order.
-2. Select **Save plan**, **Download PDF** or **Print template**. Keep the plan code with your bench notes. Use the same browser profile or Windows app to reopen it.
+1. Open **Plate & gel planner**. Choose a 96- or 384-well plate, a gel, or both. Type or paste IDs, or use **Import Excel / CSV**. Check empty positions, ladder lanes and loading order.
+2. Use **Save project** for a file or **Save plan** for a copy in this profile. Keep the plan code with your bench notes.
 3. Choose **Upload gel** on the saved plan or use **Match plan** on an open image. Gelmark checks the layout. When several plans fit, choose the code on your sheet. Verify the detected wells, swap any positions that changed and confirm the mapping. The image alone cannot identify samples.
-4. Open **Ladders & genotypes** to check markers and review each row. The Excel export records the plan code, plate positions and changes to lane order.
+4. Choose **Ladder for this gel** and **Genotype rules** above the row tabs. You can use a different combination for every uploaded image. Leave **Set manually** selected to enter values during analysis.
+5. Open **Ladders & genotypes** for each row. Check the marked ladder wells and sizes, confirm the rules, then select **Estimate genotypes**. Review the suggestions before applying them. The Excel export records the plan code, plate positions and changes to lane order.
+
+## Plan several gels together
+
+For a 96-well plate, choose **Plate + gel**, enter **1** row per gel and **26** lanes per row, then set A01 and A26 to **Ladder**. Select **Fit plate to gels**. The planner adds three copies of the first layout. The four numbered gels each have 24 sample positions. Enter a count under **Gels** to choose how many you need, up to 24. All gels in one plan use the same row and lane counts.
+
+- **Import Excel / CSV** opens a local `.xlsx`, `.csv` or `.tsv` file up to 8 MiB. Select the worksheet, check headers, and choose the ID column. A plate-well column can map A1 or A01 directly. Otherwise, choose across rows, down columns or a rectangular plate grid. Gel-only plans fill free lanes in order across all gels.
+- Check the preview and select **Apply IDs**. Blank IDs keep their place. Replacing existing IDs needs confirmation. Duplicate well addresses or rows past the end of a plate block the import. For formulas, dates, legacy `.xls` files and complex number formats, save IDs as plain text in a new workbook or CSV first. Text IDs and simple zero-padded integers such as 007 keep their zeros.
+- The plate order controls transfer from the plate to the gels. Reserved controls, ladders and empty lanes take no sample. Clear **Change lane roles on all gels** for individual reservations. Select a sample lane to move or swap a well across gels, or choose **Repeat here**. Check highlighted unassigned wells and confirm intentional repeats. **Reset assignments** restores the automatic order.
+- **Save project** keeps the full experiment on disk. **Print template** and **Download PDF** include numbered maps with the same plan code. A single wide row may wrap across several lines on paper. Read the lane numbers from left to right.
+- Reopen the plan and choose **Upload gels**. Select one or several images. Check the filename, chosen gel number and lane overlay before applying each set of IDs. A name such as `run-gel-3.png` can suggest Gel 3. Matched gel numbers become unavailable for other images in the same session. **Excel** combines all open images and records each gel number, source well, planned lane, actual well and review decision.
+
+Existing single-gel plans still open. To move a multi-gel project between computers, use Gelmark 2.2 or later on both.
 
 ## Bench sheets
 
 In **Plate & gel planner**, name your plan and check the map. **Download PDF** creates a landscape PDF locally in A4 or Letter size. The browser downloads the file and the Windows app opens a Save As dialog. **Print template** opens the print dialog directly. Ctrl+P in the planner also opens it.
 
-Both actions save the plan in the current browser or Windows profile. The same code appears on every page and in the PDF filename. Editing a saved plan creates a new code on the next save, download or print. Keep the digital plan for matching images later. The PDF is a printable record.
+With autosave off, a new plan used for printing or PDF download stays in this window until you explicitly save it. The same code appears on every page and in the PDF filename. Editing a saved plan creates a new code on the next save, download or print. Keep the digital plan for matching images later. The PDF is a printable record.
 
 ## Reusable analysis templates
 
 On the start screen, open **Analysis templates** before importing an image. Name a ladder, a set of genotype rules or both. Enter ladder sizes from bottom to top, separated by spaces, commas or line breaks. A dash reserves an unknown marker. Templates preserve custom range limits, the near-cutoff warning and the optional no-band label. Select a saved template and use **Save as new** to keep a separate variation.
 
 - **On a gel**, select any ladder well under **Ladders & genotypes**. Choose a template and click **Load sizes** or **Load sizes & rules**. The marker count must match. Check the positions and confirm each ladder on this image. To reuse your own sizes, enter a name and select **Save ladder template**. On the Rules screen, **Save rules only** and **Load rules** work independently of ladder placement.
-- **In a bench plan**, choose the ladder and rules separately. Mark the relevant lanes as **Ladder** and save or print. **Reuse layout** keeps those settings and clears sample IDs. After matching an image, open **Ladders & genotypes** on each row. New analyses start from the saved settings. If the plan has no designated ladder in that row, select a well. Existing analyses remain in place until you choose to load the plan settings.
+- **In a bench plan**, mark ladder wells and enter sample IDs once. Ladder sizes and rules are optional. Leave both on **Choose after upload** or prefill either one. **Reuse layout** keeps these starting values and clears sample IDs.
+- **After upload**, matching fills in sample IDs and marks the planned ladder wells for review. Pick either template above the row tabs or create one with **New ladder…** or **New rules…**. Changing one choice keeps the other. The choices apply to new analyses on this image only. Rematching keeps your selections. **Save project** carries them to another computer.
+- **For a saved row**, opening **Ladders & genotypes** restores its existing analysis. To try updated choices, select **Load gel settings**. Review and apply to save changes. Cancel leaves the saved row intact.
 - **In Batch analysis**, select **Choose templates…**, choose rules and a ladder, and enter the ladder column numbers counted from 1. Review each image before applying.
 
-Saved plans keep copies of their settings. Templates exclude sample IDs, pixel positions, edited bands and approval decisions. They stay in the current browser or Windows profile. Clearing site data can remove them.
+Saved plans keep copies of their settings. Templates exclude sample IDs, pixel positions, edited bands and approval decisions. Templates saved to the local library stay in the current browser or Windows profile. Clearing site data can remove them.
 
 ## Presets and batches
 
@@ -106,22 +134,27 @@ npm.cmd test
 npm.cmd run test:web
 node tests/planner.cjs
 node tests/templates.cjs
+node tests/projects.cjs
+node tests/multigel.cjs
+node tests/gel-settings.cjs
 ```
 
-The first build needs npm and NuGet access. The script verifies a pinned WebView2 SDK package, bundles the interface and writes `Gelmark-2.1.exe` in the repository root. No prior Gelmark installation is needed. For a standalone browser build, `npm.cmd run build` writes `build/Gelmark.html`. Serve the file as `gelmark-app/index.html` over HTTPS or localhost. The web test runs in Edge without a desktop bridge.
+The first build needs npm and NuGet access. The script verifies a pinned WebView2 SDK package, bundles the interface and writes `Gelmark-2.2.exe` in the repository root. No prior Gelmark installation is needed. For a standalone browser build, `npm.cmd run build` writes `build/Gelmark.html`. Serve the file as `gelmark-app/index.html` over HTTPS or localhost. The web test runs in Edge without a desktop bridge.
 
 The tests exercise the embedded interface in headless Microsoft Edge with a simulated desktop bridge. After they pass, test the Windows JPG, Excel and PDF writers separately.
 
 ```powershell
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /r:System.Drawing.dll /r:System.Web.Extensions.dll /out:build\SaveTest.exe desktop\JpegFile.cs tests\Save.cs
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /r:System.Drawing.dll /r:System.Web.Extensions.dll /out:build\SaveTest.exe desktop\JpegFile.cs desktop\ProjectFile.cs tests\Save.cs
 .\build\SaveTest.exe
 ```
 
 ## Project layout
 
 - `src/app.js` implements the editor and export flow.
+- `src/project.js`, `src/project-file.js` and `desktop/ProjectFile.cs` manage portable files and interrupted saves.
 - `src/review.js` implements the linked image, inspector, queue and draft export preview.
 - `src/genotypes.js` manages calibration, rules and applying review decisions.
+- `src/sample-sheet.js` and `src/sample-import.js` read local spreadsheets and preview mapped sample IDs.
 - `src/planner.js` and `src/bench.js` handle plate layouts and lane matching. `src/sheet-layout.js` and `src/plan-pdf.js` prepare bench sheets.
 - `src/templates.js`, `src/template-editor.js` and `src/rule-inputs.js` implement saved analysis settings and the shared rules editor.
 - `src/layout.js` and `src/jpeg.js` handle placement, labels, rendering and JPEG metadata.

@@ -55,7 +55,11 @@ async function transaction(mode,run){
     }catch(e){tx.abort();reject(e)}
   })
 }
-export const recent=()=>transaction('readonly',index=>index.getAll())
+export async function recent(){
+  // Looking for older drafts should not create an empty database on a fresh device.
+  if(!database&&indexedDB.databases&&!(await indexedDB.databases()).some(db=>db.name==='Gelmark work'))return []
+  return transaction('readonly',index=>index.getAll())
+}
 export async function readDraft(id){
   const [state,files]=await transaction('readonly',(_,sessions,images)=>{
     const s=sessions.get(id),f=images.get(id)

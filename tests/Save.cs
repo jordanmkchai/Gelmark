@@ -45,5 +45,26 @@ class SaveTest {
         }catch(InvalidDataException){}
         if(Convert.ToBase64String(File.ReadAllBytes(pdf))!=plan)throw new Exception("PDF writer changed data");
         Console.WriteLine("PASS: Windows PDF writer, file extension and content checks");
+        byte[] sample=File.ReadAllBytes("build/multiple.gelmark");
+        string dest=Path.Combine(dir,"transfer.gelmark");
+        File.WriteAllText(dest,"original");
+        using(var partial=new ProjectFile(dest,sample.Length)){
+            partial.Append(Convert.ToBase64String(sample,0,128));
+            try{partial.Finish();throw new Exception("Accepted incomplete project");}
+            catch(InvalidDataException){}
+        }
+        if(File.ReadAllText(dest)!="original")throw new Exception("Incomplete save changed destination");
+        try{
+            using(var wrong=new ProjectFile(path,sample.Length))throw new Exception("Allowed wrong extension");
+        }catch(IOException){}
+        using(var file=new ProjectFile(dest,sample.Length)){
+            const int block=768*1024;
+            for(int i=0;i<sample.Length;i+=block)
+                file.Append(Convert.ToBase64String(sample,i,Math.Min(block,sample.Length-i)));
+            file.Finish();
+        }
+        if(Convert.ToBase64String(File.ReadAllBytes(dest))!=Convert.ToBase64String(sample))
+            throw new Exception("Damaged project write");
+        Console.WriteLine("PASS: streamed Windows project writer, interrupted save protection, extension and content");
     }
 }

@@ -23,7 +23,6 @@ export function setupBrowser(addFiles){
       }finally{button.disabled=false}
     })
   }
-  document.querySelector('#empty .privacy').lastChild.textContent=' Images stay in this browser. Drafts autosave locally.'
 }
 
 // A single download avoids browsers blocking successive files. Numbering
