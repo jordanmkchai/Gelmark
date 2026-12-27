@@ -31,10 +31,13 @@
     <div class="welcome-art" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 105" fill="currentColor" aria-hidden="true"><path d="M50 1 97 26.5 50 52 3 26.5Z"/><g fill-rule="evenodd"><path transform="matrix(1 .545 0 1 3 32)" d="M0 0H44V46H0Z M6 9H17V14H6Z M26 19H38V24H26Z M6 29H17V34H6Z"/><path transform="matrix(1 -.545 0 1 53 56)" d="M0 0H44V46H0Z M6 20H18V25H6Z M26 9H38V14H26Z M26 29H38V34H26Z"/></g></svg></div>
     <h1>Open a <em>gel</em></h1>
     <p>Drop images here or choose files to start annotating.</p>
-    <button id="browse" class="primary"><i data-icon="Upload"></i>Choose images</button>
+    <div class="startActions"><button id="browse" class="primary"><i data-icon="Upload"></i>Choose images</button>
+      <button id="openBench"><i data-icon="Table2"></i>Plate &amp; gel planner</button></div>
+    <button id="openTemplates" class="plain">Analysis templates</button>
     <div class="formats">PNG &nbsp; · &nbsp; JPG &nbsp; · &nbsp; TIFF &nbsp; · &nbsp; BMP &nbsp; · &nbsp; WebP</div>
   </div>
   <div class="privacy"><i data-icon="LockKeyhole"></i>Images and annotations autosave on this device</div>
+  <div id="planShelf"></div>
   <div id="recent"></div>
   <footer class="authorCredit">
     <a href="https://jordanchaibuilds.com/" target="_blank" rel="noopener noreferrer">
@@ -69,6 +72,7 @@
       <details id="labelKey" hidden><summary>Full labels</summary><div></div></details>
       <div class="status">
         <div id="found"></div>
+        <button class="plain" id="matchBench">Match plan</button>
         <button class="plain" id="straighten" title="Straighten gel" aria-label="Straighten gel"></button>
         <button class="plain" id="adjust"><i data-icon="SlidersHorizontal"></i>Adjust wells</button>
       </div>
@@ -88,6 +92,8 @@
   </section>
 </main>
 <div id="drop" hidden><i data-icon="Images"></i>Drop gel images here</div>
+<input hidden type="file" id="planFile" accept="image/png,image/jpeg,image/webp,image/bmp,image/tiff,.tif,.tiff">
+<div id="benchPaper"></div>
 <dialog id="modal" aria-labelledby="modal-title">
   <div class="heading"><h2 id="modal-title"></h2><button class="plain square" id="close" aria-label="Close"><i data-icon="X"></i></button></div>
   <div id="content"></div><div id="buttons"></div>

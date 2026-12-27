@@ -28,5 +28,5 @@ Copy-Item -LiteralPath desktop\gelmark.ico -Destination build\gelmark.ico
 node build.mjs --windows
 if ($LASTEXITCODE) {throw 'Interface build failed'}
 $embedded = foreach($name in $resources.Keys) { "/resource:build\$name,$name" }
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:build\Microsoft.Web.WebView2.Core.dll /r:build\Microsoft.Web.WebView2.WinForms.dll @embedded /resource:build\index.html,app.html /win32manifest:desktop\gelmark.manifest /win32icon:build\gelmark.ico /out:Gelmark-2.0.exe desktop\*.cs
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:build\Microsoft.Web.WebView2.Core.dll /r:build\Microsoft.Web.WebView2.WinForms.dll @embedded /resource:build\index.html,app.html /win32manifest:desktop\gelmark.manifest /win32icon:build\gelmark.ico /out:Gelmark-2.1.exe desktop\*.cs
 if ($LASTEXITCODE) {throw 'Windows build failed'}

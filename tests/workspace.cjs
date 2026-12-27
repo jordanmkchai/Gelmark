@@ -84,7 +84,7 @@ module.exports=async function workspace(page,load){
   const xml=strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml'])
   for(const v of ['0012','=1+2','Approved · Faint band','Not applied · Near cutoff','Manual','Estimated bp'])assert.ok(xml.includes(v),v)
   assert.ok(!xml.includes('<f>'))
-  for(const title of ['Image ID','Row settings','Gelmark version','2.0.0'])assert.ok(xml.includes(title))
+  for(const title of ['Image ID','Row settings','Gelmark version','2.1.0'])assert.ok(xml.includes(title))
   const ids=[...xml.matchAll(/<c r="J\d+"[^>]*><is><t[^>]*>([a-f0-9-]{36})<\/t>/g)].map(m=>m[1])
   assert.equal(ids.length,72)
   assert.equal(new Set(ids).size,3)

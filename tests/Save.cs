@@ -32,5 +32,18 @@ class SaveTest {
             throw new Exception("Invalid extension accepted");
         }catch(IOException){}
         Console.WriteLine("PASS: Windows Excel writer and extension check");
+        string plan=Convert.ToBase64String(File.ReadAllBytes("build/download-A4-win.pdf"));
+        string pdf=Path.Combine(dir,"plan.pdf");
+        JpegFile.SavePdf(pdf,plan);
+        try{
+            JpegFile.SavePdf(path,plan);
+            throw new Exception("Invalid PDF extension accepted");
+        }catch(IOException){}
+        try{
+            JpegFile.SavePdf(pdf,book);
+            throw new Exception("Invalid PDF content accepted");
+        }catch(InvalidDataException){}
+        if(Convert.ToBase64String(File.ReadAllBytes(pdf))!=plan)throw new Exception("PDF writer changed data");
+        Console.WriteLine("PASS: Windows PDF writer, file extension and content checks");
     }
 }

@@ -1,0 +1,92 @@
+/* Bench planning and print sheets */
+#benchPaper{display:none}
+.start .startActions{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+#openBench{height:44px;color:var(--dark);border-color:#959ed5}
+#planShelf{width:min(540px,100%);margin:24px auto;text-align:left}
+#planShelf:empty{display:none}
+#planShelf h2{font-size:15px;margin-bottom:10px}
+#planShelf>div{display:flex;align-items:center;gap:8px;border-top:1px solid var(--border);padding:9px 0}
+#planShelf button.plain{display:grid;flex:1;justify-content:start;text-align:left;white-space:normal;min-width:0;height:auto;padding:7px;overflow-wrap:anywhere}
+#planShelf strong{color:var(--ink);font-size:15px}
+#planShelf span{font-weight:400}
+#matchBench{color:var(--dark);background:var(--soft)}
+#matchBench.needsCheck{color:var(--attention);background:#fff1db}
+dialog.benchDialog[open]{display:flex;flex-direction:column;width:min(96%,1130px);max-height:94dvh}
+.benchDialog .heading{flex-shrink:0;padding-bottom:15px;border-bottom:1px solid var(--border)}
+.benchDialog #content{padding:18px 24px;overflow:auto;scroll-padding:8px;line-height:1.4}
+.benchDialog #buttons{flex:none;flex-wrap:wrap;border-top:1px solid var(--border);padding:14px 24px;background:#fbfbfd}
+.benchDialog p,#benchMessage{font-size:13px;color:var(--muted);margin:4px 0 10px}
+#benchMessage{margin:0 auto 0 0;max-width:400px}
+#benchMessage.warning{color:var(--attention)}
+.benchBar,.matchChoose,#matchActions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.benchBar label,.matchChoose label{flex:1 1 155px;color:var(--muted);font-size:12px;font-weight:600;min-width:0}
+.benchBar label:nth-child(2){flex-grow:1.5}
+.benchBar input:not([type=checkbox]),.benchBar select,.matchChoose select{display:block;margin-top:5px;font-size:14px;width:100%;color:var(--ink);font-weight:450;height:38px}
+.benchSetup{margin:16px 0 12px;border-radius:10px;background:#f4f5fa;padding:15px}
+.benchSetup label,.benchSetup label:nth-child(2){flex:1 1 116px}
+.benchSetup .pack{display:flex;gap:8px;align-items:center;margin-top:18px;flex-basis:139px}
+.benchSetup label:has(input[type=number]){flex-basis:78px}
+#benchSummary,#matchStatus{font-variant-numeric:tabular-nums;padding:10px 13px;border-radius:8px;background:var(--soft);color:#223498;font-size:14px;font-weight:550;margin:12px 0}
+#benchSummary.attention,#matchStatus.attention{background:#fff1db;color:var(--attention)}
+.benchDialog h3{font-size:17px;letter-spacing:-.3px;margin:20px 0 0}
+.benchScroll{display:grid;grid-template-columns:repeat(var(--n),minmax(80px,1fr));gap:5px;overflow:auto;padding:4px 4px 10px;scroll-padding:7px;max-height:355px}
+#plateGrid {grid-template-columns:repeat(var(--n),minmax(71px,1fr))}
+.benchScroll label,.benchScroll>div,.benchScroll button{border:1px solid #d3d6e4;border-radius:7px;background:#fafbfe;min-width:0;padding:6px 5px;font:600 11px var(--mono);color:#505975}
+.benchScroll label{display:block}
+.benchScroll label:focus-within{border-color:var(--accent);background:var(--soft)}
+.benchScroll input{display:block;width:100%;margin-top:4px;padding:6px 3px;text-align:center;color:var(--ink);font:500 13px 'Segoe UI',sans-serif;border-color:#b7bed2}
+#gelGrid{grid-template-columns:repeat(var(--n),minmax(98px,1fr))}
+#gelGrid label{border:0;padding:0;background:none;margin-top:5px}
+#gelGrid select{font:500 12px 'Segoe UI',sans-serif;padding:4px 0;width:100%;border-color:#b7bed2}
+#gelGrid [data-kind]:not([data-kind=sample]){background:#f9efe2;color:#854005}
+#gelGrid b{display:flex;justify-content:space-between;margin:8px 0 4px}
+#gelGrid span{color:var(--dark)}
+#gelGrid output,#matchGrid strong{display:block;overflow-wrap:anywhere;white-space:normal;font:600 14px 'Segoe UI',sans-serif;color:var(--ink)}
+.matchChoose>div{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.matchChoose p,#matchActions p{margin:0}
+.matchPhoto{background:#181928;padding:6px;border-radius:10px}
+#benchOverlay{width:100%;height:auto;max-height:36vh;object-fit:contain;display:block}
+#matchActions{justify-content:space-between;margin:10px 0}
+#matchGrid button{display:flex;flex-direction:column;align-items:start;height:auto;text-align:left;gap:6px}
+#matchGrid button.moved{color:var(--attention);background:#fff1db}
+#matchGrid button:hover,#matchGrid button[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
+@media(max-width:650px){
+  .benchDialog #content{padding:12px}
+  .benchDialog #buttons{padding:8px;gap:5px}
+  .benchDialog #buttons button{padding:0 8px;font-size:12px;height:36px}
+  #benchMessage{flex-basis:100%;font-size:12px}
+  .benchBar,.matchChoose{gap:8px}
+  .benchBar label{flex-basis:125px}
+  .benchSetup{padding:9px}
+  #matchBench{font-size:12px}
+}
+.pdfControls{display:flex;align-items:stretch;max-width:100%}
+.pdfControls select{color:var(--dark);border-color:#959ed5;border-radius:8px 0 0 8px;padding:0 6px;font-size:13px;background:white}
+#planPdf{border-radius:0 8px 8px 0;margin-left:-1px;color:var(--dark);background:var(--soft);border-color:#959ed5}
+#planPdf:hover{background:#d9e0ff}
+.benchDialog #benchMessage{flex:1 1 215px;overflow-wrap:anywhere}
+@media(max-width:875px){
+  .benchDialog #benchMessage{flex-basis:100%;max-width:none}
+}
+@media(max-width:550px){
+  .benchDialog #buttons:has(#planPdf){display:grid;grid-template-columns:minmax(135px,1.3fr) minmax(100px,1fr)}
+  #buttons:has(#planPdf) #benchMessage{grid-column:1/-1}
+  #planSave{grid-row:3;grid-column:1}
+  #buttons:has(#planUpload[hidden]) #planSave{grid-column:1/-1}
+  .pdfControls select{font-size:12px;padding-inline:2px;max-width:60px}
+  .pdfControls #planPdf{flex:1}
+}
+@media(max-width:360px){
+  .benchDialog #buttons #planPdf{padding-inline:3px}
+  .benchDialog #buttons #planPrint{padding-inline:3px}
+  .pdfControls select{max-width:51px}
+}
+@page{size:landscape;margin:10mm}
+@media print{
+  html:has(#benchPaper:not(:empty)),body:has(#benchPaper:not(:empty)){height:auto!important;width:auto!important;overflow:visible!important;background:white!important;margin:0;padding:0}
+  body:has(#benchPaper:not(:empty))>:not(#benchPaper),body:has(#benchPaper:not(:empty)) dialog::backdrop{display:none!important}
+  #benchPaper:not(:empty){display:block;color:#101010;background:white;font:10pt Arial,sans-serif}
+  #benchPaper .benchPage{break-after:page;display:block;margin:0}
+  #benchPaper .benchPage:last-child{break-after:auto}
+  #benchPaper .benchPage svg{display:block;width:100%;height:auto;max-height:187mm}
+}

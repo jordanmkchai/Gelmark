@@ -1,4 +1,4 @@
-# Gelmark 2.0
+# Gelmark
 
 [Built by Jordan Chai](https://jordanchaibuilds.com/)
 
@@ -6,9 +6,9 @@ Copyright © 2026 Jordan Chai.
 
 [Citation details](CITATION.cff) · [Jordan Alexander Chai Ming Kang on ORCID](https://orcid.org/0009-0009-5016-5675)
 
-[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark 2.0 for Windows](https://jordanchaibuilds.com/downloads/gelmark-2.0-r1/Gelmark-2.0-Windows-x64.zip)
+[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark for Windows x64](https://jordanchaibuilds.com/downloads/gelmark-2.1.0/Gelmark-2.1-Windows-x64.zip)
 
-Gelmark annotates gel images in a web browser or a portable Windows application. All image processing runs on your device. The Windows app exports one 1920 × 1080 JPG per image. Labels and the optional date become part of the JPG. Black margins preserve the gel's aspect ratio.
+Gelmark helps you plan a plate, match sample IDs to gel lanes, review genotype suggestions and export results. Version 2.1.0 is a research beta for web browsers and Windows x64. All image processing runs on your device. The Windows app exports one 1920 × 1080 JPG per image. Labels and the optional date become part of the JPG. Black margins preserve the gel's aspect ratio.
 
 ## Use Gelmark Web
 
@@ -18,11 +18,11 @@ Images and drafts stay in local browser storage. Other people using the same bro
 
 ## Run on Windows
 
-Extract the ZIP and open **Gelmark-2.0.exe**. Published builds are available under [Releases](https://github.com/jordanmkchai/Gelmark/releases/latest). Use 64-bit Windows 10 or 11 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. The executable is unsigned.
+Check the [SHA-256 checksum](https://jordanchaibuilds.com/downloads/gelmark-2.1.0/Gelmark-2.1-Windows-x64.zip.sha256), extract the ZIP and open **Gelmark-2.1.exe**. Use 64-bit Windows 10 or 11 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. The executable is unsigned.
 
 Open images, review the detected wells and enter IDs and genotypes. Check automatic suggestions against the original image. Keep your original images separately.
 
-## Review a row in Gelmark 2.0
+## Review a row in Gelmark
 
 1. Choose a row and open **Ladders & genotypes**. After applying an analysis, use **Review** to reopen it directly.
 2. Select a lane above the gel or a well in the review queue. The inspector shows the enlarged lane, estimated size, matched rule and suggestion. **Whole gel** keeps the selected lane in context on multi-row images.
@@ -59,6 +59,29 @@ In **Review**, check estimated sizes against the image. Faint matches and matche
 
 In **Edit bands**, click the enlarged strip to add a band. Select a numbered marker below the strip to remove it. Each edit updates the suggestion and clears its checkbox. Reopening an unchanged row keeps the previous approval. Recheck flagged suggestions after changing a rule or ladder. Unmatched or irregular bands can still be labeled manually. Very weak signals may look empty.
 
+## Plan a run and match an image
+
+1. Open **Plate & gel planner**. Choose a 96- or 384-well plate, a gel, or both. Enter IDs or paste a column or grid from a spreadsheet. Check empty positions, ladder lanes and loading order.
+2. Select **Save plan**, **Download PDF** or **Print template**. Keep the plan code with your bench notes. Use the same browser profile or Windows app to reopen it.
+3. Choose **Upload gel** on the saved plan or use **Match plan** on an open image. Gelmark checks the layout. When several plans fit, choose the code on your sheet. Verify the detected wells, swap any positions that changed and confirm the mapping. The image alone cannot identify samples.
+4. Open **Ladders & genotypes** to check markers and review each row. The Excel export records the plan code, plate positions and changes to lane order.
+
+## Bench sheets
+
+In **Plate & gel planner**, name your plan and check the map. **Download PDF** creates a landscape PDF locally in A4 or Letter size. The browser downloads the file and the Windows app opens a Save As dialog. **Print template** opens the print dialog directly. Ctrl+P in the planner also opens it.
+
+Both actions save the plan in the current browser or Windows profile. The same code appears on every page and in the PDF filename. Editing a saved plan creates a new code on the next save, download or print. Keep the digital plan for matching images later. The PDF is a printable record.
+
+## Reusable analysis templates
+
+On the start screen, open **Analysis templates** before importing an image. Name a ladder, a set of genotype rules or both. Enter ladder sizes from bottom to top, separated by spaces, commas or line breaks. A dash reserves an unknown marker. Templates preserve custom range limits, the near-cutoff warning and the optional no-band label. Select a saved template and use **Save as new** to keep a separate variation.
+
+- **On a gel**, select any ladder well under **Ladders & genotypes**. Choose a template and click **Load sizes** or **Load sizes & rules**. The marker count must match. Check the positions and confirm each ladder on this image. To reuse your own sizes, enter a name and select **Save ladder template**. On the Rules screen, **Save rules only** and **Load rules** work independently of ladder placement.
+- **In a bench plan**, choose the ladder and rules separately. Mark the relevant lanes as **Ladder** and save or print. **Reuse layout** keeps those settings and clears sample IDs. After matching an image, open **Ladders & genotypes** on each row. New analyses start from the saved settings. If the plan has no designated ladder in that row, select a well. Existing analyses remain in place until you choose to load the plan settings.
+- **In Batch analysis**, select **Choose templates…**, choose rules and a ladder, and enter the ladder column numbers counted from 1. Review each image before applying.
+
+Saved plans keep copies of their settings. Templates exclude sample IDs, pixel positions, edited bands and approval decisions. They stay in the current browser or Windows profile. Clearing site data can remove them.
+
 ## Presets and batches
 
 Save a named preset on the Rules screen. It retains ladder columns and sizes, rules, range limits and the warning distance. On a new row, **Load preset** assigns sizes to newly detected ladder markers for verification. If the marker counts differ, set the ladders manually and use **Load rules** instead.
@@ -81,11 +104,13 @@ npm.cmd ci
 .\build.ps1
 npm.cmd test
 npm.cmd run test:web
+node tests/planner.cjs
+node tests/templates.cjs
 ```
 
-The first build needs npm and NuGet access. The script verifies a pinned WebView2 SDK package, bundles the interface and writes `Gelmark-2.0.exe` in the repository root. No prior Gelmark installation is needed. For a standalone browser build, `npm.cmd run build` writes `build/Gelmark.html`. Serve the file as `gelmark-app/index.html` over HTTPS or localhost. The web test runs in Edge without a desktop bridge.
+The first build needs npm and NuGet access. The script verifies a pinned WebView2 SDK package, bundles the interface and writes `Gelmark-2.1.exe` in the repository root. No prior Gelmark installation is needed. For a standalone browser build, `npm.cmd run build` writes `build/Gelmark.html`. Serve the file as `gelmark-app/index.html` over HTTPS or localhost. The web test runs in Edge without a desktop bridge.
 
-The tests exercise the embedded interface in headless Microsoft Edge with a simulated desktop bridge. After they pass, test the Windows JPG and Excel writers separately.
+The tests exercise the embedded interface in headless Microsoft Edge with a simulated desktop bridge. After they pass, test the Windows JPG, Excel and PDF writers separately.
 
 ```powershell
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /r:System.Drawing.dll /r:System.Web.Extensions.dll /out:build\SaveTest.exe desktop\JpegFile.cs tests\Save.cs
@@ -97,6 +122,8 @@ The tests exercise the embedded interface in headless Microsoft Edge with a simu
 - `src/app.js` implements the editor and export flow.
 - `src/review.js` implements the linked image, inspector, queue and draft export preview.
 - `src/genotypes.js` manages calibration, rules and applying review decisions.
+- `src/planner.js` and `src/bench.js` handle plate layouts and lane matching. `src/sheet-layout.js` and `src/plan-pdf.js` prepare bench sheets.
+- `src/templates.js`, `src/template-editor.js` and `src/rule-inputs.js` implement saved analysis settings and the shared rules editor.
 - `src/layout.js` and `src/jpeg.js` handle placement, labels, rendering and JPEG metadata.
 - `desktop/` contains the C# launcher, WebView2 host, dialogs and file writer.
 - `tests/` contains synthetic fixtures and export checks.

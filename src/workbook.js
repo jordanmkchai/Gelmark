@@ -1,3 +1,5 @@
+import {saveDocument} from './save-document.js'
+import {linkedEntry} from './bench.js'
 import {zipSync,strToU8} from 'fflate'
 import {name} from './layout.js'
 
@@ -7,7 +9,8 @@ const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const packageRel='http://schemas.openxmlformats.org/package/2006/relationships'
 const header=['Image','Date','Well','Sample ID','Genotype','Estimated bp','Rule (bp)','Review status','Band edits','Image ID','Gelmark version','Row settings','Edited positions (px)']
 function* records(gels){
-  yield header
+  const mapped=gels.some(g=>g.rows.some(row=>row.bench))
+  yield mapped?[...header,'Bench plan','Plan code','Plan date','Plate well','Planned lane','Planned ID','Lane role','Plan check']:header
   for(const g of gels)for(const [k,row] of g.rows.entries()){
     const a=row.analysis
     const settings=a?JSON.stringify({rules:a.rules,limits:a.limits,noBandLabel:a.noBandLabel,warning:a.warning,
@@ -19,8 +22,13 @@ function* records(gels){
       const status=ref?'Ladder':label&&!auto?'Manual':!r?'Not analysed':
         auto?'Approved · '+r.why:r.decision==='blank'?'Left blank · '+r.why:r.label?'Not applied · '+r.why:r.why
       const values=ref?ref.marks.filter(m=>m.bp).map(m=>m.bp):r?.values.map(v=>v==null?'?':+v.toFixed(2))||[]
-      yield [g.name,g.date,name(k,i),id,label,values.join(', '),r?.sizes?.join(' + ')||'',status,a?.edits?.[i]?'Yes':'',
+      const fields=[g.name,g.date,name(k,i),id,label,values.join(', '),r?.sizes?.join(' + ')||'',status,a?.edits?.[i]?'Yes':'',
         g.imageId,GELMARK_VERSION,settings,a?.edits?.[i]?.map(m=>m.d).join(', ')||'']
+      if(mapped){
+        const b=linkedEntry(g,k,i)
+        fields.push(...(b?[b.title,b.code,b.date,b.from,b.well,b.id,b.role,b.changed?'Check mapping':b.well===b.actual?'Confirmed':'Moved']:Array(8).fill('')))
+      }
+      yield fields
     }
   }
 }
@@ -43,7 +51,9 @@ export function workbook(gels){
     '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
     '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1"/></cellXfs>'+
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
-  const cols=[32,15,10,20,20,28,20,36,15,40,18,48,28].map((width,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+width+'" customWidth="1"/>').join('')
+  const widths=[32,15,10,20,20,28,20,36,15,40,18,48,28]
+  if(gels.some(g=>g.rows.some(row=>row.bench)))widths.push(32,15,15,14,16,20,14,20)
+  const cols=widths.map((width,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+width+'" customWidth="1"/>').join('')
   const rows=[]
   for(const record of records(gels)){
     const n=rows.length+1
@@ -56,34 +66,9 @@ export function workbook(gels){
     rows.push('<row r="'+n+'">'+cells.join('')+'</row>')
   }
   add('xl/worksheets/sheet1.xml','<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
-    '<cols>'+cols+'</cols><sheetData>'+rows.join('')+'</sheetData><autoFilter ref="A1:M'+rows.length+'"/></worksheet>')
+    '<cols>'+cols+'</cols><sheetData>'+rows.join('')+'</sheetData><autoFilter ref="A1:'+String.fromCharCode(64+widths.length)+rows.length+'"/></worksheet>')
   return zipSync(files)
 }
 export async function saveExcel(gels){
-  const bytes=workbook(gels)
-  if(!DESKTOP){
-    const a=document.createElement('a')
-    a.download='Gelmark annotations.xlsx'
-    a.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))
-    a.click()
-    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
-    return true
-  }
-  const bridge=window.chrome.webview
-  const data=await new Promise((resolve,reject)=>{
-    const reader=new FileReader()
-    reader.onload=()=>resolve(reader.result.split(',')[1])
-    reader.onerror=()=>reject(reader.error)
-    reader.readAsDataURL(new Blob([bytes]))
-  })
-  return new Promise((resolve,reject)=>{
-    function result({data}){
-      if(data?.type!=='excel')return
-      bridge.removeEventListener('message',result)
-      if(data.problem)reject(Error(data.problem))
-      else resolve(data.saved)
-    }
-    bridge.addEventListener('message',result)
-    try{bridge.postMessage('xlsx:'+data)}catch(e){bridge.removeEventListener('message',result);reject(e)}
-  })
+  return saveDocument(workbook(gels))
 }

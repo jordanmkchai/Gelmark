@@ -37,6 +37,15 @@ namespace Gelmark {
                 throw new InvalidDataException("Invalid workbook.");
             Write(destination,bytes,false);
         }
+        internal static void SavePdf(string destination,string encoded) {
+            if(!String.Equals(Path.GetExtension(destination),".pdf",StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a filename ending in .pdf.");
+            byte[] bytes=Convert.FromBase64String(encoded);
+            if(bytes.Length<16||System.Text.Encoding.ASCII.GetString(bytes,0,5)!="%PDF-"||
+                !System.Text.Encoding.ASCII.GetString(bytes,bytes.Length-16,16).TrimEnd().EndsWith("%%EOF",StringComparison.Ordinal))
+                throw new InvalidDataException("Invalid or incomplete PDF.");
+            Write(destination,bytes,false);
+        }
         static void Write(string destination,byte[] bytes,bool batch){
             string folder=Path.GetDirectoryName(destination);
             string temp=Path.Combine(folder,Guid.NewGuid().ToString("N")+".tmp");

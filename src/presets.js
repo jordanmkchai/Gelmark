@@ -1,22 +1,20 @@
 import {parseRules,classify,profiles,validateLadder} from './bands.js'
 import {letter} from './layout.js'
-const key='gelmark.presets.v1'
+import {uniqueName,readList,storeList,presetKey as key,library} from './templates.js'
 const $=id=>document.getElementById(id)
 
 export function presets(){
-  try{return JSON.parse(localStorage.getItem(key)||'[]')}catch{return []}
+  try{return readList(key)}catch{return []}
 }
 export function savePreset(title,draft){
-  title=title.trim()
-  if(!title)throw Error('Name this preset first.')
-  const list=presets()
-  if(list.some(p=>p.title.toLowerCase()===title.toLowerCase()))throw Error('That name is in use. Choose a new name.')
+  title=uniqueName(title)
+  const list=readList(key)
   parseRules(draft.ladders.length?draft.rules:[],draft.limits,draft.noBandLabel,draft.warning)
   const {rules,limits,noBandLabel,warning}=draft
   // Never transfer pixel coordinates, user labels, edits or approvals.
   const refs=draft.ladders.map(({i,step,marks})=>({i,step,sizes:marks.map(m=>m.bp)}))
   list.push({title,rules,limits,noBandLabel,warning,refs})
-  localStorage.setItem(key,JSON.stringify(list))
+  storeList(key,list)
 }
 export function presetOptions(list,esc){
   return list.map((p,i)=>'<option value="'+i+'">'+esc(p.title)+'</option>').join('')
@@ -44,15 +42,20 @@ export function applyCalls(row,draft,results,selection){
   }
 }
 export function batchDialog(gels,k,{dialog,esc,strip,record,done}){
-  const list=presets()
-  if(!list.length){
-    dialog('Batch analysis','<p>Save a preset in Ladders &amp; genotypes → Rules first. You can reuse it across images.</p>','Close')
+  const list=presets(),all=library()
+  const rulesets=all.filter(t=>t.ruleset),ladders=all.filter(t=>t.ladder)
+  if(!list.length&&!rulesets.length){
+    dialog('Batch analysis','<p>Save genotype rules in Analysis templates or save a preset on the Rules screen first.</p>','Close')
     return
   }
   let candidates=[]
   const count=Math.max(...gels.map(g=>g.rows.length))
-  dialog('Batch analysis','<div class="batchControls"><label>Preset <select id="batchPreset">'+presetOptions(list,esc)+'</select></label>'+
+  dialog('Batch analysis','<div class="batchControls"><label>Preset <select id="batchPreset">'+presetOptions(list,esc)+
+    (rulesets.length?'<option value="custom">Choose templates…</option>':'')+'</select></label>'+
     '<label>Row <select id="batchRow">'+Array.from({length:count},(_,i)=>'<option value="'+i+'" '+(i===k?'selected':'')+'>'+letter(i)+'</option>').join('')+'</select></label></div>'+
+    '<div class="batchControls" id="batchParts" hidden><label>Rules <select id="batchRules">'+presetOptions(rulesets,esc)+'</select></label>'+
+    '<label>Ladder <select id="batchLadder">'+presetOptions(ladders,esc)+'<option value="none">None</option></select></label>'+
+    '<label>Columns <input id="batchColumns" type="text" value="1" placeholder="1, 12" size="9"></label></div>'+
     '<p>Check each image before selecting it. Only empty genotype fields in unanalysed rows can be filled. Faint, near-cutoff and unmatched results stay blank for Review.</p>'+
     '<div id="batchRows"></div><p class="warning" id="batchError"></p>','Apply selected',()=>{
       const picked=candidates.filter(c=>c?.check.checked)
@@ -70,10 +73,26 @@ export function batchDialog(gels,k,{dialog,esc,strip,record,done}){
     $('accept').textContent='Apply to '+n+(n===1?' image':' images')
   }
   function render(){
-    const p=list[+$('batchPreset').value],j=+$('batchRow').value
-    const rules=parseRules(p.refs.length?p.rules:[],p.limits,p.noBandLabel,p.warning)
+    const custom=$('batchPreset').value==='custom',j=+$('batchRow').value
     const target=$('batchRows')
     target.replaceChildren()
+    candidates=[];update()
+    $('batchError').textContent=''
+    $('batchParts').hidden=!custom
+    let p=list[+$('batchPreset').value],rules
+    try{
+      if(custom){
+        const rule=rulesets[+$('batchRules').value].ruleset
+        const ladder=ladders[+$('batchLadder').value]?.ladder
+        $('batchColumns').disabled=!ladder
+        const cols=$('batchColumns').value.trim().split(/[,\s]+/).map(Number)
+        if(ladder&&(cols.some(n=>!Number.isInteger(n)||n<1||n>96)||new Set(cols).size!==cols.length))
+          throw Error('Enter distinct ladder columns from 1 to 96.')
+        if(!ladder&&rule.rules.some(r=>r.bp))throw Error('Choose a ladder for size-based rules.')
+        p={...rule,refs:ladder?cols.map(n=>({i:n-1,...ladder})):[]}
+      }
+      rules=parseRules(p.refs.length?p.rules:[],p.limits,p.noBandLabel,p.warning)
+    }catch(e){$('batchError').textContent=e.message;return}
     candidates=gels.map((g,index)=>{
       const el=document.createElement('article')
       target.append(el)
@@ -104,6 +123,13 @@ export function batchDialog(gels,k,{dialog,esc,strip,record,done}){
     })
     update()
   }
-  $('batchRow').onchange=$('batchPreset').onchange=render
+  $('batchRow').onchange=$('batchPreset').onchange=$('batchLadder').onchange=render
+  $('batchColumns').oninput=render
+  $('batchRules').onchange=()=>{
+    const rule=rulesets[+$('batchRules').value]
+    const index=ladders.findIndex(t=>t===rule)
+    if(index>=0)$('batchLadder').value=String(index)
+    render()
+  }
   render()
 }

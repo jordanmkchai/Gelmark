@@ -1,0 +1,36 @@
+/* Reusable analysis templates */
+#openTemplates{color:var(--dark);font-weight:600;font-size:14px;margin-top:10px}
+.start:has(#trySample) #openTemplates{margin-top:0}
+.libraryDialog[open]{width:min(94%,750px);display:flex;flex-direction:column;overflow:hidden}
+.libraryDialog .heading{padding-bottom:14px;border-bottom:1px solid var(--border);flex:none}
+#libraryClose{font-size:22px}
+.libraryBody{overflow:auto;min-height:0;padding:17px 23px;line-height:1.5}
+.libraryFields,.libraryTypes,.libraryFooter,.templateHeader{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.libraryFields label{flex:1 1 210px;font-size:13px;color:var(--muted);min-width:0}
+.libraryFields select,.libraryFields input,#templateSizes{display:block;width:100%;font-size:14px;color:var(--ink);margin-top:5px}
+.libraryFields input,.libraryFields select{height:39px}
+.libraryTypes{padding:14px;border-radius:9px;background:#f2f4ff;color:#1e2d86;margin:16px 0;gap:10px 24px}
+.libraryTypes label{display:flex;align-items:center;gap:7px;font-weight:600}
+#templateSizes{font:15px/1.6 var(--mono);resize:vertical;min-height:64px}
+#sizePreview{color:var(--dark);font-size:13px;margin-top:6px;overflow-wrap:anywhere}
+#ruleSection:not([hidden]){margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+.libraryFooter{border-top:1px solid var(--border);flex-shrink:0;padding:14px 23px;gap:8px}
+#libraryMessage{font-size:13px;flex:1 1 200px;overflow-wrap:anywhere}
+#planAnalysis{margin:14px 0}
+#planAnalysis button{margin-top:18px}
+.templateHeader{border-bottom:1px solid var(--border);padding:0 0 6px;margin-bottom:10px;gap:6px}
+.templateHeader span{flex:1 1 225px;overflow-wrap:anywhere;font-size:13px;color:var(--muted)}
+.templateHeader button.plain,.sizeChoices button,#saveLadder,#saveRuleTemplate{color:var(--dark)}
+.sizeChoices{margin:6px 0}
+#sizeSummary,#ladderStatus,#presetStatus,.templateHint{overflow-wrap:anywhere}
+.templateHint{padding:9px 12px;background:var(--soft);border-radius:8px;margin-top:6px}
+#batchParts select{max-width:min(295px,100%)}
+#batchParts label{max-width:100%}
+@media(max-width:550px){
+  .libraryBody,.libraryFooter{padding:11px}
+  .libraryFooter{justify-content:flex-end}
+  .libraryTypes{padding:10px;gap:9px}
+  #planAnalysis button{margin-top:2px}
+  #libraryMessage{flex-basis:100%}
+  .sizeChoices select{flex-basis:100%}
+}

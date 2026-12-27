@@ -21,7 +21,7 @@ namespace Gelmark {
         bool dirty, saving, picking, savingDraft;
 
         internal Editor() {
-            Text="Gelmark 2.0";
+            Text="Gelmark";
             Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             StartPosition=FormStartPosition.CenterScreen;
             ClientSize=new Size(1250,800);
@@ -88,10 +88,12 @@ namespace Gelmark {
                 web.WebMessageReceived+=(s,e)=>{
                     if(e.Source!=Page)return;
                     string action=e.TryGetWebMessageAsString();
-                    if(action.StartsWith("xlsx:",StringComparison.Ordinal)){
-                        if(picking||saving){Send(new {type="excel",saved=false,problem="Finish the open dialog first."});return;}
+                    bool pdf=action.StartsWith("pdf:",StringComparison.Ordinal);
+                    if(pdf||action.StartsWith("xlsx:",StringComparison.Ordinal)){
+                        if(picking||saving){Send(new {type=pdf?"pdf":"excel",saved=false,problem="Finish the open dialog first."});return;}
                         saving=true;
-                        BeginInvoke(new Action(()=>SaveExcel(action.Substring(5))));
+                        BeginInvoke(new Action(()=>SaveDocument(action,pdf)));
+                        return;
                     }
                     if(!saving&&!picking&&action.StartsWith("jpg:",StringComparison.Ordinal)){
                         saving=true;
@@ -149,25 +151,33 @@ namespace Gelmark {
             Send(new {type="images", files, problem});
         }
 
-        void SaveExcel(string data){
+        void SaveDocument(string action,bool pdf){
             bool saved=false;
             string problem=null;
             try{
+                string code=null;
+                if(pdf){
+                    if(action.Length<14||action[12]!=':')throw new InvalidDataException("Missing plan code.");
+                    code=action.Substring(4,8);
+                    if(!System.Text.RegularExpressions.Regex.IsMatch(code,"^[A-F0-9]{8}$"))
+                        throw new InvalidDataException("Invalid plan code.");
+                }
                 using(var picker=new SaveFileDialog()){
-                    picker.Title="Save annotations";
-                    picker.Filter="Excel workbook (*.xlsx)|*.xlsx";
-                    picker.DefaultExt="xlsx";
-                    picker.FileName="Gelmark annotations.xlsx";
+                    picker.Title=pdf?"Save bench plan PDF":"Save annotations";
+                    picker.Filter=pdf?"PDF document (*.pdf)|*.pdf":"Excel workbook (*.xlsx)|*.xlsx";
+                    picker.DefaultExt=pdf?"pdf":"xlsx";
+                    picker.FileName=pdf?"Gelmark - "+code+".pdf":"Gelmark annotations.xlsx";
                     picker.RestoreDirectory=true;
                     picker.OverwritePrompt=true;
                     if(picker.ShowDialog(this)!=DialogResult.OK)return;
-                    JpegFile.SaveWorkbook(picker.FileName,data);
+                    if(pdf)JpegFile.SavePdf(picker.FileName,action.Substring(13));
+                    else JpegFile.SaveWorkbook(picker.FileName,action.Substring(5));
                     saved=true;
                 }
             }catch(Exception ex){problem=ex.Message;}
             finally{
                 saving=false;
-                Send(new {type="excel",saved,problem});
+                Send(new {type=pdf?"pdf":"excel",saved,problem});
             }
         }
         void SaveImage(string message){

@@ -1,4 +1,6 @@
 // Copyright (c) 2026 Jordan Chai
+import {editTemplates} from './template-editor.js'
+import {benchPlanner} from './planner.js'
 import {rotateInto} from './geometry.js'
 import {straighten,thumbnail} from './straighten.js'
 import {openAnalysis,resetAnalysis,strip} from './genotypes.js'
@@ -70,16 +72,16 @@ async function load(file){
   return g
 }
 function controls(){
-  $('upload').disabled=$('browse').disabled=busy
+  $('openTemplates').disabled=$('openBench').disabled=$('matchBench').disabled=$('upload').disabled=$('browse').disabled=busy
   $('export').disabled=$('batch').disabled=$('excel').disabled=busy||!gels.length
   $('workspace').hidden=!gels.length
   $('empty').hidden=!!gels.length
   $('upload').hidden=$('export').hidden=$('excel').hidden=!gels.length
   $('divider').hidden=!gels.length
 }
-async function addFiles(input){
+async function addFiles(input,plan=null){
   const files=Array.from(input)
-  if(!files.length||busy||$('modal').open)return
+  if(!files.length||busy||document.querySelector('dialog[open]'))return
   busy=true;controls()
   const failed=[]
   let added=0
@@ -108,15 +110,17 @@ async function addFiles(input){
   }
   if(failed.length){
     const details=failed.map(f=>'<p>'+esc(f)+'</p>').join('')
-    if(!$('modal').open)dialog('Could not open '+plural(failed.length,'image'),details,'Close')
+    if(!document.querySelector('dialog[open]'))dialog('Could not open '+plural(failed.length,'image'),details,'Close')
     else inform(failed.join(' · '),10000)
-  }else if(added&&!gel.rows.length&&!$('modal').open)adjust()
+  }else if(added&&plan)bench.match(gel,plan)
+  else if(added&&!gel.rows.length&&!document.querySelector('dialog[open]'))adjust()
   else if(added){
     $('viewNote').textContent=plural(added,'image')+' added · Check alignment with Adjust wells'
+    if(added===1&&!modal.open)bench.match(gel,null,true)
   }
 }
 function pick(){
-  if(busy||$('modal').open)return
+  if(busy||document.querySelector('dialog[open]'))return
   if(DESKTOP)window.chrome.webview.postMessage('open')
   else $('files').click()
 }
@@ -130,12 +134,12 @@ $('files').onchange=e=>{addFiles(e.target.files);e.target.value=''}
 $('upload').onclick=$('browse').onclick=pick
 document.addEventListener('keydown',e=>{
   if(e.ctrlKey&&e.key.toLowerCase()==='o'){e.preventDefault();pick()}
-  if(e.ctrlKey&&e.key.toLowerCase()==='s'&&!$('modal').open){e.preventDefault();$('export').click()}
+  if(e.ctrlKey&&e.key.toLowerCase()==='s'&&!document.querySelector('dialog[open]')){e.preventDefault();$('export').click()}
 })
-window.ondragover=e=>{e.preventDefault();if(!busy&&!$('modal').open)$('drop').hidden=false}
+window.ondragover=e=>{e.preventDefault();if(!busy&&!document.querySelector('dialog[open]'))$('drop').hidden=false}
 window.ondragleave=e=>{if(!e.relatedTarget)$('drop').hidden=true}
 window.ondrop=e=>{e.preventDefault();$('drop').hidden=true;addFiles(e.dataTransfer.files)}
-window.addEventListener('paste',e=>{if(e.clipboardData.files.length&&!$('modal').open){e.preventDefault();addFiles(e.clipboardData.files)}})
+window.addEventListener('paste',e=>{if(e.clipboardData.files.length&&!document.querySelector('dialog[open]')){e.preventDefault();addFiles(e.clipboardData.files)}})
 function setDirty(value){
   autosave()
   if(dirty===value)return
@@ -188,6 +192,7 @@ function revealHorizontal(strip,item){
   else if(inner.right>outer.right)strip.scrollLeft+=inner.right-outer.right+4
 }
 function refresh(){
+  bench.status(gel)
   updateTone()
   const b=box(gel,gel.trim)
   cropImage(gel.small,gel,b,$('photo'))
@@ -237,7 +242,7 @@ $('expand').onclick=()=>{
   $('expand').setAttribute('aria-label',$('expand').title);resize()
 }
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!$('modal').open&&document.body.classList.contains('expanded'))$('expand').click()
+  if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.body.classList.contains('expanded'))$('expand').click()
 })
 function viewMode(){
   $('labels').setAttribute('aria-pressed',visible)
@@ -341,6 +346,7 @@ $('list').onclick=e=>{
   if(e.target.tagName!=='INPUT'&&e.target.closest('.entry'))choose(ri,+e.target.closest('.entry').dataset.i,0)
 }
 function edited(){
+  if(gel.rows.some(r=>r.bench))bench.status(gel)
   setDirty(true)
   visible=true;viewMode()
   progress();draw()
@@ -432,6 +438,8 @@ $('date').onclick=()=>{
   }
 }
 $('help').onclick=()=>dialog('How to use Gelmark',
+  '<p><strong>Before the bench.</strong> Open Plate &amp; gel planner. Paste sample IDs, check reserved lanes and use Download PDF for a file or Print template for a printer. Both save a plan in this browser or app profile. When you return, use Upload gel beside the plan or include its printed code in the image filename. Review the proposed labels and swap positions if needed. Confirm with Apply labels.</p>'+
+  '<p><strong>Analysis templates.</strong> Save ladder sizes and genotype rules together or separately. Link them to a plan, or select a well under Ladders &amp; genotypes and load its sizes. Check the markers on every image. Templates are saved in this browser or Windows profile.</p>'+
   '<p><strong>1. Add your images.</strong> Drop PNG, JPEG, WebP or TIFF files onto the page. TIFF files use the first page.</p>'+
   '<p><strong>2. Check the wells.</strong> Detection works best on horizontal rows with evenly spaced, visible slots. Use Adjust wells to change a row, correct the count, or restore trimmed camera margins.</p>'+
   '<p><strong>3. Add labels.</strong> Click a lane or a field. The sample ID appears above the well and the genotype below it. Leave any field blank. Press Tab to switch fields or Enter to move down. Paste two spreadsheet columns for faster entry.</p>'+
@@ -440,7 +448,7 @@ $('help').onclick=()=>dialog('How to use Gelmark',
     '<p><strong>6. Review and reuse.</strong> Review shows the selected lane beside the gel. Approve &amp; next moves to the next flagged well. Edit bands in the inspector. Apply decisions to save your work. Save a preset in Rules, then use Batch analysis to check the same row across images. The sun icon adjusts the view only.</p>'+
     '<p><strong>7. Keep your work.</strong> Applied edits and original images autosave locally. Resume on the start screen. Excel exports all wells. Ctrl+Z and Ctrl+Y undo and redo edits.</p>','Got it')
 
-function adjust(){
+function adjust(after){
   const b=gel.crop
   const rows=structuredClone(gel.rows)
   function newRow(){
@@ -457,10 +465,17 @@ function adjust(){
       record()
       const changed=rows.length!==gel.rows.length||rows.some((r,k)=>['x','y','x2','y2','n'].some(key=>r[key]!==gel.rows[k][key]))
       if(changed)rows.forEach(resetAnalysis)
-      for(const r of rows)r.cells=r.cells.slice(0,r.n)
+      for(const r of rows){
+        r.cells=r.cells.slice(0,r.n)
+        if(r.bench){
+          r.bench=r.bench.slice(0,r.n)
+          if(changed)for(const item of r.bench)item.recheck=true
+        }
+      }
       gel.rows=rows;gel.manual=true
       gel.trim=$('autoTrim')?.checked??true
       ri=wi=0;visible=true;setDirty(true);zoom=1;refresh()
+      if(typeof after==='function')modal.addEventListener('close',after,{once:true})
     },true)
   const svg=$('editview')
   if(b.w!==gel.w||b.h!==gel.h){
@@ -553,6 +568,8 @@ function adjust(){
         const item=emptyRow(r)
         const previous=structuredClone(gel.rows[k])
         if(previous)resetAnalysis(previous)
+        if(previous?.bench)item.bench=previous.bench.slice(0,item.n)
+        if(previous?.analysisTemplates)item.analysisTemplates=previous.analysisTemplates
         for(let j=0;j<item.n;j++)item.cells[j]=previous?.cells[j]||blank()
         return item
       })
@@ -569,6 +586,7 @@ $('straighten').onclick=async()=>{
   try {
     await straighten(g,{dialog,decode,record,active:()=>g===gel&&!modal.open,apply:()=>{
       g.rows.forEach(resetAnalysis)
+      for(const row of g.rows)for(const item of row.bench||[])item.recheck=true
       setDirty(true);zoom=1
       refresh();gallery()
     }})
@@ -785,7 +803,29 @@ async function resume(id){
   }catch(e){inform('Could not resume. '+e.message,7000)}
   finally{busy=false;controls()}
 }
-if(!DESKTOP)setupBrowser(addFiles)
+$('openTemplates').onclick=()=>editTemplates(esc)
+const bench=benchPlanner({dialog,esc,addFiles,active:()=>gel,busy:()=>busy,inform,
+  adjust:p=>adjust(()=>bench.match(gel,p)),
+  apply:(g,p,slots)=>{
+    record()
+    let j=0
+    for(const [k,row] of g.rows.entries()){
+      row.bench=[]
+      row.analysisTemplates=structuredClone(p.analysisTemplates||null)
+      for(let i=0;i<row.n;i++){
+        const slot=slots[j++]
+        row.cells[i][0]=slot.id
+        row.bench.push({...slot,actual:name(k,i),title:p.title,code:p.code,date:p.date})
+      }
+    }
+    visible=true;setDirty(true);refresh()
+    $('viewNote').textContent='Matched · '+p.code+' · Check labels against your sheet'
+  }
+})
+if(!DESKTOP){
+  setupBrowser(addFiles)
+  document.querySelector('.startActions').after($('trySample'))
+}
 controls()
 showRecent()
 document.fonts.ready.then(resize)

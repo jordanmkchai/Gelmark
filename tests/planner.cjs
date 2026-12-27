@@ -1,0 +1,232 @@
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {PDFDocument,PageSizes}=require('pdf-lib')
+const {chromium}=require('playwright')
+const {unzipSync,strFromU8}=require('fflate')
+const fixture=require('./gel.cjs')
+;(async()=>{
+  const browser=await chromium.launch({channel:'msedge',headless:true})
+  try{
+    for(const desktop of [false,true]){
+      const page=await browser.newPage({viewport:{width:1280,height:880},acceptDownloads:true})
+      const errors=[],html=fs.readFileSync(desktop?'build/index.html':'build/Gelmark.html')
+      const url='https://gelmark.invalid/'
+      page.setDefaultTimeout(6500)
+      page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
+      await page.context().setOffline(true)
+      await page.route(url,r=>r.fulfill({body:html,contentType:'text/html'}))
+      await page.addInitScript(desktop=>{
+        window.printed=0
+        window.print=()=>window.printed++
+        if(desktop){
+          const bridge=window.chrome.webview=new EventTarget()
+          bridge.postMessage=msg=>{
+            if(msg.startsWith('pdf:')){
+              window.planPDF=msg
+              bridge.dispatchEvent(new MessageEvent('message',{data:{type:'pdf',saved:!window.cancelPDF}}))
+            }
+            if(msg.startsWith('xlsx:')){
+              window.xlsx=msg.slice(5)
+              bridge.dispatchEvent(new MessageEvent('message',{data:{type:'excel',saved:true}}))
+            }
+          }
+        }
+      },desktop)
+      await page.goto(url)
+      const img=await fixture(page)
+      const q=s=>page.locator(s),click=s=>q(s).click(),field=w=>page.getByLabel(w,{exact:true})
+      const shot=async s=>{if(!desktop)await page.screenshot({path:'build/bench-'+s+'.png'})}
+      const download=async(format,count,example)=>{
+        const prints=await page.evaluate(()=>window.printed)
+        await q('#planPaper').selectOption(format)
+        let bytes,fileName
+        if(desktop){
+          await click('#planPdf')
+          await q('#planPdf:enabled').waitFor()
+          const message=await page.evaluate(()=>window.planPDF)
+          assert.match(message,/^pdf:[A-F0-9]{8}:/)
+          bytes=Buffer.from(message.slice(13),'base64')
+          fileName='Gelmark - '+message.slice(4,12)+'.pdf'
+        }else{
+          const [item]=await Promise.all([page.waitForEvent('download'),click('#planPdf')])
+          fileName=item.suggestedFilename()
+          bytes=fs.readFileSync(await item.path())
+        }
+        const code=await q('#planPicker').inputValue()
+        assert.equal(fileName,'Gelmark - '+code+'.pdf')
+        assert.equal(await page.evaluate(()=>window.printed),prints)
+        const pdf=await PDFDocument.load(bytes)
+        assert.equal(pdf.getTitle(),(await q('#planTitle').inputValue())+' · '+code)
+        assert.equal(pdf.getPageCount(),count)
+        const [height,width]=PageSizes[format]
+        for(const sheet of pdf.getPages())assert.deepEqual(sheet.getSize(),{width,height})
+        if(example)fs.writeFileSync('build/download-'+example+(desktop?'-win':'')+'.pdf',bytes)
+        return code
+      }
+      await click('#openBench')
+      await click('#planPdf')
+      assert.equal(await q('#planPicker').inputValue(),'')
+      await q('#planTitle').fill('Example 01 · Sample sheet')
+      await q('#planDate').fill('2026-12-27')
+      await field('Role A01').selectOption('ladder')
+      await field('Role A12').selectOption('ladder')
+      await field('Role B03').selectOption('ladder')
+      const data=Array.from({length:21},(_,i)=>i===3?'':String(i+7).padStart(3,'0')).join('\n')
+      await field('Plate A01').evaluate((el,data)=>{
+        const clipboardData=new DataTransfer()
+        clipboardData.setData('text/plain',data)
+        el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}))
+      },data)
+      assert.equal(await q('[data-slot=A02] output').innerText(),'007')
+      assert.equal(await q('[data-slot=A05] output').innerText(),'—')
+      await q('#planOrder').selectOption('pairs')
+      assert.equal(await q('[data-slot=A04] span').innerText(),'← B01')
+      await q('#planOrder').selectOption('row')
+      await shot('planner')
+      const originalID=await download('A4',2,'A4')
+      assert.equal(await download('Letter',2,'Letter'),originalID)
+      if(desktop){
+        await page.evaluate(()=>window.cancelPDF=true)
+        await click('#planPdf')
+        await q('#planPdf:enabled').waitFor()
+        assert.match(await q('#benchMessage').innerText(),/cancelled/)
+        await page.evaluate(()=>window.cancelPDF=false)
+      }
+      await click('#planPrint')
+      assert.ok(await page.evaluate(()=>window.printed))
+      assert.equal(await page.evaluate(()=>window.printed),1)
+      assert.equal(await q('#planPicker').inputValue(),originalID)
+      assert.ok((await q('.benchPage').allTextContents()).every(s=>s.includes(originalID)))
+      const planID=await q('#planPicker').inputValue()
+      assert.ok(planID)
+      if(!desktop){
+        assert.equal(await q('.benchPage').count(),2)
+        for(const format of ['A4','Letter']){
+          const pdf=await page.pdf({path:'build/bench-'+format+'.pdf',format,landscape:true})
+          const pages=(pdf.toString('binary').match(/\/Type\s*\/Page\b/g)||[]).length
+          assert.equal(pages,await q('.benchPage').count(),'check pagination '+format)
+        }
+      }
+      await click('#close')
+      await page.reload()
+      await q('#files').setInputFiles(img)
+      await q('#matchPlan').waitFor()
+      assert.equal(await q('#matchPlan').inputValue(),planID)
+      assert.equal(await field('A02 sample ID').inputValue(),'')
+      await shot('match')
+      await click('[data-pos="1"]')
+      assert.ok(await q('#accept').isDisabled())
+      await click('[data-pos="4"]')
+      await click('#accept')
+      assert.equal(await field('A05 sample ID').inputValue(),'007')
+      assert.equal(await field('A02 sample ID').inputValue(),'')
+      assert.equal(await field('A03 sample ID').inputValue(),'008')
+      await click('#undo')
+      assert.equal(await field('A05 sample ID').inputValue(),'')
+      await click('#redo')
+      await page.waitForFunction(()=>document.getElementById('draftStatus').textContent==='Saved locally')
+      await page.reload()
+      await click('[data-resume="0"]')
+      await q('#export:enabled').waitFor()
+      assert.equal(await field('A05 sample ID').inputValue(),'007')
+      assert.match(await q('#matchBench').innerText(),new RegExp(planID))
+      let bytes
+      if(desktop){
+        await click('#excel')
+        await page.waitForFunction(()=>window.xlsx)
+        bytes=Buffer.from(await page.evaluate(()=>window.xlsx),'base64')
+      }else{
+        const [item]=await Promise.all([page.waitForEvent('download'),click('#excel')])
+        bytes=fs.readFileSync(await item.path())
+      }
+      const sheet=strFromU8(unzipSync(bytes)['xl/worksheets/sheet1.xml'])
+      const row=sheet.split('<row r="6">')[1].split('</row>')[0]
+      for(const value of ['A05','007','A01','A02',planID,'Moved'])assert.ok(row.includes('>'+value+'<'),value)
+      await click('#matchBench')
+      assert.ok(await q('#accept').isEnabled())
+      assert.match(await q('[data-pos="4"]').innerText(),/007/)
+      await click('#cancel')
+      await field('A05 sample ID').fill('MANUAL')
+      assert.match(await q('#matchBench').innerText(),/Check plan/)
+      await click('#matchBench')
+      assert.ok(await q('#accept').isDisabled())
+      await click('#cancel')
+      assert.equal(await field('A05 sample ID').inputValue(),'MANUAL')
+      await page.reload()
+      await click('[data-plan="0"]')
+      await q('#planTitle').fill('Same size')
+      await click('#planSave')
+      await click('#close')
+      await q('#files').setInputFiles(img)
+      await q('#matchPlan').waitFor()
+      assert.equal(await q('#matchPlan').inputValue(),'')
+      assert.ok(await q('#accept').isDisabled())
+      await q('#matchPlan').selectOption(planID)
+      await click('#cancel')
+      assert.equal(await field('A02 sample ID').inputValue(),'')
+      await page.reload()
+      await q('#files').setInputFiles({...img,name:'test-'+planID+'.png'})
+      await q('#matchPlan').waitFor()
+      assert.equal(await q('#matchPlan').inputValue(),planID)
+      await click('#cancel')
+      await page.reload()
+      await click('[data-plan="0"]')
+      await click('#reuseLayout')
+      assert.equal(await field('Plate A01').inputValue(),'')
+      assert.equal(await field('Role A01').inputValue(),'ladder')
+      await page.reload()
+      await click('#openBench')
+      await q('#planMode').selectOption('gel')
+      await q('#planTitle').fill('Wrong size')
+      await q('#gelLanes').fill('10')
+      await q('#gelLanes').blur()
+      await field('Gel A03').fill('000')
+      const [picker]=await Promise.all([page.waitForEvent('filechooser'),click('#planUpload')])
+      await picker.setFiles(img)
+      await q('#matchPlan').waitFor()
+      assert.match(await q('#matchStatus').innerText(),/differs/)
+      assert.ok(await q('#accept').isDisabled())
+      await click('#matchAdjust')
+      for(const label of ['Row A well count','Row B well count'])await field(label).fill('10')
+      await click('#accept')
+      await q('#matchPlan').waitFor()
+      assert.ok(await q('#accept').isEnabled())
+      await click('#accept')
+      assert.equal(await field('A03 sample ID').inputValue(),'000')
+      await page.reload()
+      await click('#openBench')
+      await q('#planTitle').fill('Plate only')
+      await q('#planMode').selectOption('plate')
+      await q('#plateSize').selectOption('24')
+      await field('Plate P24').fill('LONG-ID-012345678901234567890')
+      await field('Plate P23').fill('α-007')
+      await field('Plate P22').fill('A&B <B>')
+      const largeID=await download('A4',5,'large')
+      await click('#planPrint')
+      assert.ok((await q('.benchPage').last().innerText()).includes('LONG-ID-012345678901234567890'))
+      assert.ok(await q('#planUpload').isHidden())
+      assert.equal(await q('.benchPage').count(),5)
+      if(!desktop){
+        const pdf=await page.pdf({path:'build/bench-large.pdf',format:'Letter',landscape:true})
+        assert.equal((pdf.toString('binary').match(/\/Type\s*\/Page\b/g)||[]).length,5)
+        await page.setViewportSize({width:390,height:790})
+        await shot('mobile')
+        assert.ok(await q('#modal').evaluate(el=>el.scrollWidth<=el.clientWidth))
+      }
+      await field('Plate A01').fill('Edited')
+      assert.notEqual(await download('Letter',5),largeID)
+      await q('#planMode').selectOption('gel')
+      assert.ok(await q('#planPdf').isVisible())
+      assert.ok(await q('#planPrint').isVisible())
+      await download('A4',1)
+      await shot('gel-mobile')
+      if(!desktop)for(const width of [320,390,740,1280]){
+        await page.setViewportSize({width,height:780})
+        assert.ok(await q('#buttons').evaluate(el=>el.scrollWidth<=el.clientWidth),'planner buttons overflow at '+width)
+      }
+      assert.deepEqual(errors,[])
+      console.log('PASS',desktop?'Windows UI':'Browser','PDF download, print, plate, gel, printed snapshots, match, swaps, undo, resume, Excel, conflicts, duplicates, alignment, large plate')
+      await page.close()
+    }
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
