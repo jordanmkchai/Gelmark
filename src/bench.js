@@ -80,52 +80,33 @@ export function linkedEntry(g,k,i){
   return {...a,changed:!!a.recheck||a.id!==g.rows[k].cells[i][0]||a.actual!==name(k,i)}
 }
 
-// Keep print geometry independent of the scrollable editor. Large plates are tiled
-// at physical addresses, and full long labels continue in a separate key.
+// One physical map per sheet. Only very wide gels wrap into labelled strips,
+// always breaking at the end of a physical row before starting another row.
 export function benchSheets(p){
-  const pages=[],key=[],{lanes,byGel,unplaced}=mapPlan(p)
-  const multi=byGel.length>1,links=new Map()
-  for(const l of lanes)if(l.from){
-    if(!links.has(l.from))links.set(l.from,[])
-    links.get(l.from).push(multi?location(l):'Gel '+l.well)
-  }
-  function tile(isPlate,rows,cols,index=0){
-    const gelName=multi?'Gel '+(index+1)+' of '+byGel.length:'Gel'
-    // Wrap wide single-row gels into numbered strips, one sheet per gel up to 84 lanes.
-    const wrap=!isPlate&&rows===1&&cols>12
-    const maxCols=isPlate?12:wrap?84:Math.ceil(cols/Math.ceil(cols/12)),maxRows=isPlate?8:7
-    for(let y=0;y<rows;y+=maxRows)for(let x=0;x<cols;x+=maxCols){
-      const n=Math.min(maxCols,cols-x),m=Math.min(maxRows,rows-y)
-      const cell=(r,c)=>{
-        const w=name(r,c),a=isPlate?null:byGel[index][r*cols+c]
-        const id=isPlate?p.samples[w]||'':a.id
-        let label=id
-        if(id.length>10){
-          key.push([isPlate?'Plate':multi?'G'+(index+1):'Gel',w,id])
-          label='#'+key.length+' '+Array.from(id).slice(0,4).join('')+'…'
-        }
-        const refs=links.get(w)
-        let sub=isPlate?(refs?refs.join(', '):id&&hasGel(p)?'Unassigned':''):a.from?'Plate '+a.from:''
-        if(isPlate&&sub.length>15){
-          for(let j=0;j<refs.length;j+=12)key.push(['Plate',w,refs.slice(j,j+12).join(', ')])
-          sub=refs.length+' lanes · key'
-        }
-        return {well:w,label,sub}
-      }
-      const cells=axis(m).flatMap(r=>axis(n).map(c=>cell(y+r,x+c)))
-      const range=name(y,x)+' – '+name(y+m-1,x+n-1)
-      const strips=wrap?Math.ceil(n/12):m
-      const title=isPlate?'Plate map':multi?gelName:'Gel map'
-      pages.push({title:title+'   /   '+range+(wrap?'   ·   One row, read across':''),
-        cells,cols:wrap?Math.ceil(n/strips):n,rows:strips,isPlate,
-        unassigned:isPlate&&hasGel(p)?unplaced.length:0})
+  const {lanes,byGel,unplaced}=mapPlan(p)
+  const pages=[],multi=byGel.length>1
+  if(hasPlate(p)){
+    const links=new Map()
+    for(const lane of lanes)if(lane.from){
+      if(!links.has(lane.from))links.set(lane.from,[])
+      links.get(lane.from).push(multi?location(lane):'Gel '+lane.well)
     }
+    const cells=grid(p.height,p.width).map(well=>{
+      const label=p.samples[well]||'',refs=links.get(well)
+      return {well,label,sub:refs?refs.join(', '):label&&hasGel(p)?'Unassigned':''}
+    })
+    pages.push({title:'Plate map',isPlate:true,cells,cols:p.width,rows:p.height,
+      unassigned:hasGel(p)?unplaced.length:0})
   }
-  if(hasPlate(p))tile(true,p.height,p.width)
-  for(const i of byGel.keys())tile(false,p.rows,p.lanes,i)
-  for(let start=0;start<key.length;start+=9){
-    pages.push({title:multi?'Full sample IDs and lane references':'Full sample IDs',entries:key.slice(start,start+9).map(([type,w,id],j)=>
-      ({address:'#'+(start+j+1)+'  ·  '+type+' '+w,id}))})
+  for(const [index,gel] of byGel.entries()){
+    const strips=Math.min(Math.ceil(p.lanes/28),Math.max(1,Math.floor(12/p.rows)))
+    const cols=Math.ceil(p.lanes/strips)
+    const cells=gel.map(({well,id,from},i)=>({
+      well,label:id,sub:from?'Plate '+from:'',
+      position:Math.floor(i/p.lanes)*strips*cols+i%p.lanes
+    }))
+    const title=multi?'Gel '+(index+1)+' of '+byGel.length:'Gel map'
+    pages.push({title:title+(strips>1?'   /   '+strips+' strips per row, read across':''),cells,cols,rows:p.rows*strips,strips})
   }
   return pages
 }

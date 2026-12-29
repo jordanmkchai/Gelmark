@@ -37,9 +37,9 @@ const fixture=require('./gel.cjs')
       const img=await fixture(page)
       const q=s=>page.locator(s),click=s=>q(s).click(),field=w=>page.getByLabel(w,{exact:true})
       const shot=async s=>{if(!desktop)await page.screenshot({path:'build/bench-'+s+'.png'})}
-      const download=async(format,count,example)=>{
+      const download=async(count,example)=>{
         const prints=await page.evaluate(()=>window.printed)
-        await q('#planPaper').selectOption(format)
+        assert.equal(await q('#planPaper').count(),0)
         let bytes,fileName
         if(desktop){
           await click('#planPdf')
@@ -59,7 +59,7 @@ const fixture=require('./gel.cjs')
         const pdf=await PDFDocument.load(bytes)
         assert.equal(pdf.getTitle(),(await q('#planTitle').inputValue())+' · '+code)
         assert.equal(pdf.getPageCount(),count)
-        const [height,width]=PageSizes[format]
+        const [height,width]=PageSizes.A4
         for(const sheet of pdf.getPages())assert.deepEqual(sheet.getSize(),{width,height})
         if(example)fs.writeFileSync('build/download-'+example+(desktop?'-win':'')+'.pdf',bytes)
         return code
@@ -84,8 +84,8 @@ const fixture=require('./gel.cjs')
       assert.equal(await q('[data-slot=A04] span').innerText(),'← B01')
       await q('#planOrder').selectOption('row')
       await shot('planner')
-      const originalID=await download('A4',2,'A4')
-      assert.equal(await download('Letter',2,'Letter'),originalID)
+      const originalID=await download(2,'A4')
+      assert.equal(await download(2),originalID)
       if(desktop){
         await page.evaluate(()=>window.cancelPDF=true)
         await click('#planPdf')
@@ -102,10 +102,11 @@ const fixture=require('./gel.cjs')
       assert.ok(planID)
       if(!desktop){
         assert.equal(await q('.benchPage').count(),2)
-        for(const format of ['A4','Letter']){
-          const pdf=await page.pdf({path:'build/bench-'+format+'.pdf',format,landscape:true})
-          const pages=(pdf.toString('binary').match(/\/Type\s*\/Page\b/g)||[]).length
-          assert.equal(pages,await q('.benchPage').count(),'check pagination '+format)
+        const pdf=await PDFDocument.load(await page.pdf({path:'build/bench-A4.pdf',preferCSSPageSize:true}))
+        assert.equal(pdf.getPageCount(),2)
+        for(const sheet of pdf.getPages()){
+          const {width,height}=sheet.getSize()
+          assert.ok(Math.abs(width-PageSizes.A4[1])<2&&Math.abs(height-PageSizes.A4[0])<2)
         }
       }
       await click('#close')
@@ -203,24 +204,25 @@ const fixture=require('./gel.cjs')
       await field('Plate P24').fill('LONG-ID-012345678901234567890')
       await field('Plate P23').fill('α-007')
       await field('Plate P22').fill('A&B <B>')
-      const largeID=await download('A4',5,'large')
+      const largeID=await download(1,'large')
       await click('#planPrint')
       assert.ok((await q('.benchPage').last().innerText()).includes('LONG-ID-012345678901234567890'))
       assert.ok(await q('#planUpload').isHidden())
-      assert.equal(await q('.benchPage').count(),5)
+      assert.equal(await q('.benchPage').count(),1)
+      assert.equal(await q('.benchPage rect').count(),384)
       if(!desktop){
-        const pdf=await page.pdf({path:'build/bench-large.pdf',format:'Letter',landscape:true})
-        assert.equal((pdf.toString('binary').match(/\/Type\s*\/Page\b/g)||[]).length,5)
+        const pdf=await page.pdf({path:'build/bench-large.pdf',preferCSSPageSize:true})
+        assert.equal((pdf.toString('binary').match(/\/Type\s*\/Page\b/g)||[]).length,1)
         await page.setViewportSize({width:390,height:790})
         await shot('mobile')
         assert.ok(await q('#modal').evaluate(el=>el.scrollWidth<=el.clientWidth))
       }
       await field('Plate A01').fill('Edited')
-      assert.notEqual(await download('Letter',5),largeID)
+      assert.notEqual(await download(1),largeID)
       await q('#planMode').selectOption('gel')
       assert.ok(await q('#planPdf').isVisible())
       assert.ok(await q('#planPrint').isVisible())
-      await download('A4',1)
+      await download(1)
       await shot('gel-mobile')
       if(!desktop)for(const width of [320,390,740,1280]){
         await page.setViewportSize({width,height:780})

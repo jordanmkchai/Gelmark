@@ -6,9 +6,9 @@ Copyright © 2026 Jordan Chai.
 
 [Citation details](CITATION.cff) · [Jordan Alexander Chai Ming Kang on ORCID](https://orcid.org/0009-0009-5016-5675)
 
-[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark for Windows x64](https://jordanchaibuilds.com/downloads/gelmark-2.2.0/Gelmark-2.2-Windows-x64.zip)
+[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark for Windows x64](https://jordanchaibuilds.com/downloads/gelmark-2.3.0/Gelmark-2.3-Windows-x64.zip)
 
-Gelmark helps you plan multiple gels, import sample IDs from Excel or CSV, match samples to lanes, review genotype suggestions and export results. Version 2.2.0 is a research beta for web browsers and Windows x64. All image processing runs on your device. The Windows app exports one 1920 × 1080 JPG per image. Labels and the optional date become part of the JPG. Black margins preserve the gel's aspect ratio.
+Gelmark helps you plan multiple gels, import sample IDs from Excel or CSV, match samples to lanes, review genotype suggestions and export results. Version 2.3.0 is a research beta for web browsers and Windows x64. All image processing runs on your device. The Windows app exports one 1920 × 1080 JPG per image. Labels and the optional date become part of the JPG. Black margins preserve the gel's aspect ratio.
 
 ## Use Gelmark Web
 
@@ -31,7 +31,7 @@ Project files include original image bytes and sample IDs. Keep them in a truste
 
 ## Run on Windows
 
-Check the [SHA-256 checksum](https://jordanchaibuilds.com/downloads/gelmark-2.2.0/Gelmark-2.2-Windows-x64.zip.sha256), extract the ZIP and open **Gelmark-2.2.exe**. Use 64-bit Windows 10 or 11 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. The executable is unsigned.
+Check the [SHA-256 checksum](https://jordanchaibuilds.com/downloads/gelmark-2.3.0/Gelmark-2.3-Windows-x64.zip.sha256), extract the ZIP and open **Gelmark-2.3.exe**. Use 64-bit Windows 10 or 11 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. The executable is unsigned.
 
 Open images, review the detected wells and enter IDs and genotypes. Check automatic suggestions against the original image. Keep your original images separately.
 
@@ -86,15 +86,17 @@ For a 96-well plate, choose **Plate + gel**, enter **1** row per gel and **26** 
 
 - **Import Excel / CSV** opens a local `.xlsx`, `.csv` or `.tsv` file up to 8 MiB. Select the worksheet, check headers, and choose the ID column. A plate-well column can map A1 or A01 directly. Otherwise, choose across rows, down columns or a rectangular plate grid. Gel-only plans fill free lanes in order across all gels.
 - Check the preview and select **Apply IDs**. Blank IDs keep their place. Replacing existing IDs needs confirmation. Duplicate well addresses or rows past the end of a plate block the import. For formulas, dates, legacy `.xls` files and complex number formats, save IDs as plain text in a new workbook or CSV first. Text IDs and simple zero-padded integers such as 007 keep their zeros.
-- The plate order controls transfer from the plate to the gels. Reserved controls, ladders and empty lanes take no sample. Clear **Change lane roles on all gels** for individual reservations. Select a sample lane to move or swap a well across gels, or choose **Repeat here**. Check highlighted unassigned wells and confirm intentional repeats. **Reset assignments** restores the automatic order.
-- **Save project** keeps the full experiment on disk. **Print template** and **Download PDF** include numbered maps with the same plan code. A single wide row may wrap across several lines on paper. Read the lane numbers from left to right.
+- **Reorder wells** by dragging the numbered grip onto another well in the same map. You can also click or tap two numbers, or use Tab and Enter. An empty destination takes the sample. Two filled positions exchange contents. Escape cancels a move. **Undo swap** reverses recent swaps until you make another edit.
+- A plate swap moves the sample IDs at those addresses. The linked gel maps update. A gel swap changes that gel’s assignments, including any reserved lane, and leaves the source plate and other gels alone. Use the sample ID menu to move samples across gels.
+- The plate order controls transfer from the plate to the gels. Reserved controls, ladders and empty lanes take no sample. Clear **Apply role menus to all gels** for individual reservations. Select a sample lane to move or swap a well across gels, or choose **Repeat here**. Check highlighted unassigned wells and confirm intentional repeats. **Reset assignments** restores the automatic order.
+- **Save project** keeps the full experiment on disk. **Print template** and **Download PDF** include numbered maps with the same plan code. Wide rows may wrap into labelled strips. Read the lane numbers from left to right.
 - Reopen the plan and choose **Upload gels**. Select one or several images. Check the filename, chosen gel number and lane overlay before applying each set of IDs. A name such as `run-gel-3.png` can suggest Gel 3. Matched gel numbers become unavailable for other images in the same session. **Excel** combines all open images and records each gel number, source well, planned lane, actual well and review decision.
 
 Existing single-gel plans still open. To move a multi-gel project between computers, use Gelmark 2.2 or later on both.
 
 ## Bench sheets
 
-In **Plate & gel planner**, name your plan and check the map. **Download PDF** creates a landscape PDF locally in A4 or Letter size. The browser downloads the file and the Windows app opens a Save As dialog. **Print template** opens the print dialog directly. Ctrl+P in the planner also opens it.
+In **Plate & gel planner**, name your plan and check the map. **Download PDF** and **Print template** scale each map to one A4 landscape page. A plate with four gels uses five pages. The layout keeps long IDs on the same sheet, using an on-page key or smaller text when needed. Dense layouts can be easier to read by zooming in the PDF. The browser downloads the file and the Windows app opens a Save As dialog. **Print template** opens the print dialog directly. Ctrl+P in the planner also opens it.
 
 With autosave off, a new plan used for printing or PDF download stays in this window until you explicitly save it. The same code appears on every page and in the PDF filename. Editing a saved plan creates a new code on the next save, download or print. Keep the digital plan for matching images later. The PDF is a printable record.
 
@@ -133,13 +135,14 @@ npm.cmd ci
 npm.cmd test
 npm.cmd run test:web
 node tests/planner.cjs
+node tests/planner-layout.cjs
 node tests/templates.cjs
 node tests/projects.cjs
 node tests/multigel.cjs
 node tests/gel-settings.cjs
 ```
 
-The first build needs npm and NuGet access. The script verifies a pinned WebView2 SDK package, bundles the interface and writes `Gelmark-2.2.exe` in the repository root. No prior Gelmark installation is needed. For a standalone browser build, `npm.cmd run build` writes `build/Gelmark.html`. Serve the file as `gelmark-app/index.html` over HTTPS or localhost. The web test runs in Edge without a desktop bridge.
+The first build needs npm and NuGet access. The script verifies a pinned WebView2 SDK package, bundles the interface and writes `Gelmark-2.3.exe` in the repository root. No prior Gelmark installation is needed. For a standalone browser build, `npm.cmd run build` writes `build/Gelmark.html`. Serve the file as `gelmark-app/index.html` over HTTPS or localhost. The web test runs in Edge without a desktop bridge.
 
 The tests exercise the embedded interface in headless Microsoft Edge with a simulated desktop bridge. After they pass, test the Windows JPG, Excel and PDF writers separately.
 

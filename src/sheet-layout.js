@@ -9,6 +9,13 @@ export function fontName(size,bold){
   return (bold?'bold ':'')+size+'px Arial, sans-serif'
 }
 
+// Measure at a consistent size. Subpixel fonts may get rounded by a browser
+// when a very dense map is measured at its final print size.
+function measure(value,bold){
+  context.font=fontName(100,bold)
+  return context.measureText(value).width/100
+}
+
 export function sheetLayout(plan){
   const pages=benchSheets(plan)
   return pages.map((page,index)=>{
@@ -18,9 +25,7 @@ export function sheetLayout(plan){
     }
     function text(value,x,y,size,bold=false,limit=width-x){
       if(!value)return
-      context.font=fontName(size,bold)
-      const valueWidth=context.measureText(value).width
-      if(valueWidth>limit)size*=limit/valueWidth
+      size=Math.min(size,limit/measure(value,bold))
       ops.push({value,x,y,size,bold,limit})
     }
     text('Gelmark',1,13,14,true)
@@ -29,47 +34,71 @@ export function sheetLayout(plan){
     text('Page '+(index+1)+' of '+pages.length,699,12,10,true,80)
     line(1,21,width-1,21,1.3)
     text(plan.title,1,44,18,true,width-2)
-    text(page.title,1,64,11,true)
+    const {cols,rows,cells,strips}=page
+    const range=cells[0].well+' – '+cells.at(-1).well
+    text(page.title+'   /   '+range,1,64,11,true,498)
     text('Initials',515,64,10);line(549,65,614,65)
     text('Date',629,64,10);line(657,65,width-1,65)
-    const top=76
-    let bottom=top
-    if(page.entries){
-      // Reserve enough height for international and long identifiers.
-      for(const {address,id} of page.entries){
-        line(1,bottom,width-1,bottom)
-        text(address,5,bottom+22,10,true,113)
-        text(id,128,bottom+22,11,false,width-134)
-        bottom+=40
-      }
-      line(1,bottom,width-1,bottom)
-    }else{
-      const {cols,rows,cells}=page
-      const w=(width-2)/cols,h=page.isPlate?46:Math.min(70,Math.floor(366/rows))
-      bottom=top+h*rows
-      for(let j=0;j<=rows;j++)line(1,top+j*h,width-1,top+j*h,j===0||j===rows?1:.6)
-      for(let j=0;j<=cols;j++)line(1+j*w,top,1+j*w,bottom,j===0||j===cols?1:.6)
-      cells.forEach(({well,label,sub},j)=>{
-        const x=1+(j%cols)*w,y=top+Math.floor(j/cols)*h
-        text(well,x+4,y+12,9,true)
-        const left=x+w-14
-        ops.push({x:left,y:y+4,box:9})
-        text(label,x+4,y+26,10,true,w-8)
-        text(sub,x+4,y+h-5,8,false,w-8)
-      })
+    const top=76,w=(width-2)/cols,pad=Math.min(4,w*.066),inner=w-pad*2
+    // Give occasional long labels a key on this same sheet. When most
+    // labels are long, use the available space inside every cell instead.
+    const long=cells.filter(c=>measure(c.label,true)*5.8>inner*1.8||measure(c.sub,false)*5>inner*1.65)
+    const key=long.length<=10?long:[]
+    const keyCols=key.length>1?2:1,keyRows=Math.ceil(key.length/keyCols)
+    const keyHeight=keyRows?keyRows*13+7:0
+    const h=Math.min(page.isPlate?47:80,(height-top-46-keyHeight)/rows)
+    const gridEnd=top+rows*h
+    for(let j=0;j<=rows;j++){
+      const boundary=j===0||j===rows||strips>1&&j%strips===0
+      line(1,top+j*h,width-1,top+j*h,boundary?1:.45)
     }
-    if(page.unassigned)text(page.unassigned+' unassigned on this plate.',536,bottom+17,9,true)
-    text('Notes / changes at the bench',1,bottom+17,10,true)
-    const first=bottom+25
-    if(!page.isPlate&&!page.entries&&height-first>=84){
-      text('Position',5,first+13,9,true)
-      text('Sample ID used',100,first+13,9,true)
-      text('Notes',323,first+13,9,true)
-      line(94,first,94,height-1)
-      line(317,first,317,height-1)
-      line(1,first,width-1,first)
-      bottom=first+19
-    }else bottom=first
+    for(let j=0;j<=cols;j++)line(1+j*w,top,1+j*w,gridEnd,j===0||j===cols?1:.45)
+    function fit(value,x,y,space,cap,bold){
+      if(!value)return
+      const ideal=Math.min(cap,space*.79)
+      const count=Math.min(4,Math.max(1,Math.floor(space/6)),Math.ceil(measure(value,bold)*ideal/inner))
+      if(count<2||measure(value,bold)*Math.min(6,ideal)<=inner){
+        text(value,x,y+space*.5+Math.min(ideal,inner/measure(value,bold))*.34,ideal,bold,inner)
+        return
+      }
+      const chars=Array.from(value),n=Math.ceil(chars.length/count)
+      const lines=[]
+      for(let i=0;i<chars.length;i+=n)lines.push(chars.slice(i,i+n).join(''))
+      const step=space/lines.length
+      const size=Math.min(cap,step*.79,...lines.map(s=>inner/measure(s,bold)))
+      for(const [i,s] of lines.entries())text(s,x,y+(i+.5)*step+size*.34,size,bold,inner)
+    }
+    cells.forEach((cell,j)=>{
+      const {well,label,sub,position=j}=cell
+      const x=1+(position%cols)*w+pad,y=top+Math.floor(position/cols)*h
+      const box=Math.min(10,h*.255,inner*.25),head=box+Math.min(6,h*.1)
+      text(well,x,y+head*.8,Math.min(9.5,box*1.1),true,inner-box-pad)
+      ops.push({x:x+inner-box,y:y+(head-box)*.5,box})
+      const k=key.indexOf(cell),short=k>=0
+      const space=h-head-Math.min(h*.055,3)
+      const detail=short&&measure(sub,false)*5>inner?'See key':sub
+      const subH=detail?Math.min(space*.43,12):0
+      fit(short?'#'+(k+1):label,x,y+head,space-subH,Math.min(12,h*.32),true)
+      if(detail)fit(detail,x,y+head+space-subH,subH,8,false)
+    })
+    for(const [j,{well,label,sub}] of key.entries()){
+      const column=width/keyCols,x=(j%keyCols)*column+1,y=gridEnd+15+Math.floor(j/keyCols)*13
+      text('#'+(j+1)+'  '+well,x,y,8,true,44)
+      text([label,sub].filter(Boolean).join('   /   '),x+47,y,9,false,column-54)
+    }
+    let bottom=gridEnd+keyHeight
+    if(page.unassigned)text(page.unassigned+' unassigned on this plate.',536,bottom+16,9,true)
+    text('Notes / changes at the bench',1,bottom+16,10,true)
+    bottom+=22
+    if(!page.isPlate&&height-bottom>=80){
+      text('Position',5,bottom+13,9,true)
+      text('Sample ID used',100,bottom+13,9,true)
+      text('Notes',323,bottom+13,9,true)
+      line(94,bottom,94,height-1)
+      line(317,bottom,317,height-1)
+      line(1,bottom,width-1,bottom)
+      bottom+=19
+    }
     const n=Math.max(1,Math.floor((height-1-bottom)/23))
     for(let i=0;i<=n;i++){
       const y=bottom+(height-1-bottom)*i/n

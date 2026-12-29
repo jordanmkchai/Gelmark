@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Jordan Chai
+import {bindWellMoves,swapWells} from './well-sort.js'
 import {planTemplateFields} from './template-editor.js'
 import {planSettings} from './templates.js'
 import {importSamples} from './sample-import.js'
@@ -125,12 +126,36 @@ export function benchPlanner({dialog,esc,addFiles,active,images,selectImage,appl
     }
     dialog('Plate & gel planner','', 'Save plan',()=>{save();return false},true)
     modal.className='benchDialog'
-    $('buttons').innerHTML='<span id="benchMessage" role="status"></span><button id="planSave" title="Keep this plan in this browser or app profile">Save plan</button><button id="planProject" title="Save this plan and its settings to a .gelmark file">Save project</button><div class="pdfControls"><select aria-label="PDF paper size" title="PDF paper size" id="planPaper"><option>A4</option><option>Letter</option></select><button id="planPdf">Download PDF</button></div><button id="planPrint">Print template</button><button id="planUpload" class="primary">Upload gel</button>'
+    $('buttons').innerHTML='<div class="planNotice"><span id="benchMessage" role="status"></span><button id="undoSwap" class="plain" hidden>Undo swap</button></div><button id="planSave" title="Keep this plan in this browser or app profile">Save plan</button><button id="planProject" title="Save this plan and its settings to a .gelmark file">Save project</button><button id="planPdf" title="One A4 landscape page per map">Download PDF</button><button id="planPrint" title="One A4 landscape page per map">Print template</button><button id="planUpload" class="primary">Upload gel</button>'
     const message=(s,warning=false)=>{
       $('benchMessage').textContent=s
       $('benchMessage').classList.toggle('warning',warning)
     }
-    function touch(){
+    const moves=[]
+    const cancelMove=bindWellMoves(modal,(plate,a,b)=>{
+      const undo=swapWells(p,plate,current,a,b)
+      if(!undo)return
+      moves.push({undo,index:current,plate,a,b})
+      if(moves.length>40)moves.shift()
+      touch(true);draw()
+      message((plate?'Plate':'Gel '+(current+1))+' · Swapped '+a+' and '+b)
+    })
+    $('undoSwap').onclick=()=>{
+      const move=moves.pop()
+      if(!move)return
+      move.undo()
+      if(!move.plate)current=move.index
+      touch(true);draw()
+      message('Undid swap · '+move.a+' and '+move.b)
+    }
+    function clearMoves(){
+      cancelMove()
+      moves.length=0
+      $('undoSwap').hidden=true
+    }
+    function touch(moving=false){
+      if(moving!==true)clearMoves()
+      $('undoSwap').hidden=!moves.length
       if($('sourcePicker'))$('sourcePicker').hidden=true
       $('benchPaper').replaceChildren()
       if(!changed)message('Unsaved changes · Saves as a new plan')
@@ -177,7 +202,7 @@ export function benchPlanner({dialog,esc,addFiles,active,images,selectImage,appl
       $('content').inert=true
       message('Preparing PDF…')
       try{
-        const ok=await downloadPlan(p,$('planPaper').value)
+        const ok=await downloadPlan(p)
         message((ok?(DESKTOP?'PDF saved':'PDF download started'):'PDF save cancelled')+' · '+(temporary.has(p.code)?'Save project to keep your plan.':p.code))
       }catch(e){
         message('Could not save PDF. '+e.message,true)
@@ -220,6 +245,7 @@ export function benchPlanner({dialog,esc,addFiles,active,images,selectImage,appl
       }
     }
     function render(){
+      clearMoves()
       $('benchPaper').replaceChildren()
       $('content').innerHTML='<div class="benchBar"><label>Available plans<select id="planPicker"></select></label>'+
         '<label>Plan name<input id="planTitle" required maxlength="54" placeholder="Experiment or run" value="'+esc(p.title)+'"></label>'+
@@ -235,9 +261,10 @@ export function benchPlanner({dialog,esc,addFiles,active,images,selectImage,appl
         '<div class="experimentActions"><input type="file" id="sampleSheet" accept=".csv,.xlsx,.tsv" hidden><button id="importSamples">Import Excel / CSV</button>'+
         '<button id="fitSeries" data-both>Fit plate to gels</button><button id="resetSources" hidden>Reset assignments</button>'+
         '<span id="benchSummary" role="status"></span></div>'+
+        '<p class="mapTools">Print &amp; PDF · One landscape A4 page per map</p>'+
         '<div id="repeatNotice" hidden><span></span><button id="approveRepeats">Confirm repeats</button></div>'+
-        '<details data-plate class="platePanel" open><summary>Plate map</summary><p>Enter or paste IDs. Blanks keep their place unless you skip unused wells.</p><div class="benchScroll" id="plateGrid"></div></details>'+
-        '<section data-gel><div class="seriesHeading"><h3 id="gelHeading">Gel map</h3><label id="scopeChoice" class="localChoice"><input id="allRoles" type="checkbox" '+(allRoles?'checked':'')+'> Change lane roles on all gels</label></div>'+
+        '<details data-plate class="platePanel" open><summary>Plate map</summary><p>Drag a well number onto another to move or swap IDs. You can also select two numbers.</p><div class="benchScroll" id="plateGrid"></div></details>'+
+        '<section data-gel><div class="seriesHeading"><h3 id="gelHeading">Gel map</h3><label id="scopeChoice" class="localChoice"><input id="allRoles" type="checkbox" '+(allRoles?'checked':'')+'> Apply role menus to all gels</label></div>'+
         '<div id="gelTabs" aria-label="Gel maps"></div><p id="gelTip"></p><div id="sourcePicker" hidden></div><div class="benchScroll" id="gelGrid"></div></section>'
       updatePicker()
       planTemplateFields($('planAnalysis'),p,esc,touch)
@@ -337,8 +364,11 @@ export function benchPlanner({dialog,esc,addFiles,active,images,selectImage,appl
       }
       draw()
     }
+    function grip(w,kind){
+      return '<button type="button" data-move="'+w+'" aria-label="Move '+kind+' '+w+'" aria-pressed="false" title="Drag or select two well numbers to swap">'+w+'</button>'
+    }
     function field(w,values){
-      return '<label>'+w+'<input maxlength="96" autocomplete="off" aria-label="'+(values===p.samples?'Plate ':'Gel ')+w+'" data-well="'+w+'" value="'+esc(values[w]||'')+'"></label>'
+      return '<input maxlength="96" autocomplete="off" aria-label="'+(values===p.samples?'Plate ':'Gel ')+w+'" data-well="'+w+'" value="'+esc(values[w]||'')+'">'
     }
     function chooseSource(well){
       const {lanes}=mapPlan(p),slot=lanes.find(l=>l.gelNumber===current+1&&l.well===well)
@@ -370,6 +400,7 @@ export function benchPlanner({dialog,esc,addFiles,active,images,selectImage,appl
       $('copySource').onclick=()=>assign(true)
     }
     function draw(){
+      cancelMove()
       for(const [key,show] of [['plate',hasPlate(p)],['gel',hasGel(p)],['both',p.mode==='both']]){
         $('content').querySelectorAll('[data-'+key+']').forEach(el=>el.hidden=!show)
       }
@@ -383,12 +414,14 @@ export function benchPlanner({dialog,esc,addFiles,active,images,selectImage,appl
       $('resetSources').hidden=!hasLinks()||p.mode!=='both'
       const plate=$('plateGrid'),gel=$('gelGrid')
       plate.style.setProperty('--n',p.width)
-      plate.innerHTML=hasPlate(p)?grid(p.height,p.width).map(w=>field(w,p.samples)).join(''):''
-      $('gelTip').textContent=hasPlate(p)?'Reserved lanes skip the plate sequence. Select a sample lane to move, swap or repeat a well.':'Paste or type sample IDs. Use the menus to reserve individual lanes.'
+      plate.innerHTML=hasPlate(p)?grid(p.height,p.width).map(w=>
+        '<div data-place="'+w+'">'+grip(w,'plate')+field(w,p.samples)+'</div>').join(''):''
+      $('gelTip').textContent='Drag a lane number or select two numbers to swap on this gel. '+
+        (hasPlate(p)?'Select a sample ID to assign or repeat a plate well.':'Type or paste IDs. Use the menus to reserve lanes.')
       gel.style.setProperty('--n',p.lanes)
       gel.innerHTML=hasGel(p)?grid(p.rows,p.lanes).map(w=>
-        '<div data-slot="'+w+'"><select aria-label="Role '+w+'" data-role="'+w+'">'+select({sample:'Sample',...roles},layout().roles[w]||'sample')+'</select>'+
-        (hasPlate(p)?'<button class="laneSource" data-assign="'+w+'" aria-label="Assign '+w+'"><b>'+w+'<span></span></b><output></output></button>':field(w,layout().direct))+'</div>').join(''):''
+        '<div data-slot="'+w+'" data-place="'+w+'">'+grip(w,'lane')+'<select aria-label="Role '+w+'" data-role="'+w+'">'+select({sample:'Sample',...roles},layout().roles[w]||'sample')+'</select>'+
+        (hasPlate(p)?'<button class="laneSource" data-assign="'+w+'" aria-label="Assign '+w+'"><span></span><output></output></button>':field(w,layout().direct))+'</div>').join(''):''
       update()
     }
     function update(){

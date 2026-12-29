@@ -7,7 +7,7 @@ import {saveDocument} from './save-document.js'
 // Preserve the Unicode label as ActualText alongside the high-resolution image.
 async function drawLocalText(pdf,page,o,x,y,scale){
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
-  const size=o.size*4
+  const factor=Math.max(4,Math.ceil(18/o.size)),size=o.size*factor
   ctx.font=fontName(size,o.bold)
   canvas.width=Math.ceil(ctx.measureText(o.value).width+size)
   canvas.height=Math.ceil(size*2)
@@ -18,22 +18,22 @@ async function drawLocalText(pdf,page,o,x,y,scale){
   }))
   const props=pdf.context.obj({ActualText:PDFHexString.fromText(o.value)})
   page.pushOperators(PDFOperator.of('BDC',[PDFName.of('Span'),props]))
-  page.drawImage(image,{x:x-size/8*scale,y:y-(canvas.height-size*1.35)/4*scale,
-    width:canvas.width/4*scale,height:canvas.height/4*scale})
+  page.drawImage(image,{x:x-o.size/2*scale,y:y-(canvas.height-size*1.35)/factor*scale,
+    width:canvas.width/factor*scale,height:canvas.height/factor*scale})
   page.pushOperators(PDFOperator.of('EMC'))
 }
 
-export async function downloadPlan(plan,format){
+export async function downloadPlan(plan){
   const pdf=await PDFDocument.create()
   pdf.setTitle(plan.title+' · '+plan.code)
   pdf.setCreator('Gelmark')
   const regular=await pdf.embedFont(StandardFonts.Helvetica)
   const bold=await pdf.embedFont(StandardFonts.HelveticaBold)
   const chars=new Set(regular.getCharacterSet())
-  const [h,w]=format==='Letter'?PageSizes.Letter:PageSizes.A4
+  const [h,w]=PageSizes.A4
   const margin=10*72/25.4
   const scale=Math.min((w-2*margin)/width,(h-2*margin)/height)
-  const X=x=>margin+x*scale,Y=y=>h-margin-y*scale
+  const X=x=>(w-width*scale)/2+x*scale,Y=y=>(h+height*scale)/2-y*scale
   for(const ops of sheetLayout(plan)){
     const page=pdf.addPage([w,h])
     for(const o of ops){
