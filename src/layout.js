@@ -43,6 +43,20 @@ function sampleLight(photo,x,y,brightness,contrast){
   return (luma*brightness/100-127.5)*contrast/100+127.5>129
 }
 const fitText=(value,w,sz)=>Math.min(sz,w*91/Math.max(1,metric.measureText(value).width))
+// Keep the ID itself at its well. Prefer a space or a separator near the
+// middle, then split an unbroken ID without separating a grapheme.
+const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'})
+function wrapID(value,w,sz){
+  const single=fitText(value,w,sz)
+  if(single>=.68*sz||value.length>256)return [value]
+  const breaks=Array.from(graphemes.segment(value),part=>part.index).slice(1)
+  const mid=value.length/2
+  const cost=i=>Math.abs(i-mid)+(/[\s_./-]/.test(value[i-1])?0:mid*.45)
+  const at=breaks.sort((a,b)=>cost(a)-cost(b))[0]
+  if(!at)return [value]
+  const pair=[value.slice(0,at),value.slice(at)]
+  return pair.every(line=>fitText(line.trim(),w,sz*.77)>single)?pair:[value]
+}
 export function layout(gel,b,display=false) {
   const items=[]
   function text(value,cx,cy,w,sz,genotype,id){
@@ -51,11 +65,14 @@ export function layout(gel,b,display=false) {
       display?gel.brightness??100:100,display?gel.contrast??100:100)
     const color=genotype?(light?'#004B56':'#82F1D1'):(light?'#131824':'#FFFFFF')
     const halo=light?'#FFFFFF':'#101220'
-    const size=fitText(value,w,sz)
-    const key=id.split(' ')[0]
-    // Use a well reference where the full text would be microscopic.
-    const short=size<.64*sz&&size<fitText(key,w,sz)&&id!=='Date'
-    items.push({value,cx,cy,w,size,color,halo,id,short,key,keySize:fitText(key,w,sz)})
+    const sample=id.endsWith(' ID')
+    const lines=sample?wrapID(value,w,sz):[value]
+    const size=Math.min(...lines.map(line=>fitText(line.trim(),w,lines.length===2?sz*.77:sz)))
+    const key=id.split(' ')[0],keySize=fitText(key,w,sz)
+    const needsKey=size<.64*sz&&size<keySize&&id!=='Date'
+    const short=needsKey&&!sample
+    items.push({value,cx,cy,w,size,color,halo,id,short,needsKey,key,keySize,
+      lines:lines.map((text,i)=>({text,y:cy+(i-(lines.length-1)/2)*size*1.1}))})
   }
   gel.rows.forEach((r,k)=>{
     const p=(r.x2-r.x)/(r.n-1)
@@ -97,7 +114,7 @@ function placement(b,w,h) {
 function legend(items){
   const lines=[]
   metric.font='bold 100px Arial'
-  for(const item of items.filter(t=>t.short)){
+  for(const item of items.filter(t=>t.needsKey)){
     const chunks=[]
     let chunk=''
     for(const ch of item.value){
@@ -123,13 +140,15 @@ export function preview(gel,b,photo,canvas) {
   c.lineJoin='round'
   for(const t of items){
     const size=refs&&t.short?t.keySize:t.size
-    const value=refs&&t.short?t.key:t.value
+    const lines=refs&&t.short?[{text:t.key,y:t.cy}]:t.lines
     c.fillStyle=t.color
     c.font='bold '+size+'px Arial'
     c.lineWidth=size*.18
     c.strokeStyle=t.halo
-    c.strokeText(value,t.cx,t.cy)
-    c.fillText(value,t.cx,t.cy)
+    for(const {text,y} of lines){
+      c.strokeText(text.trim(),t.cx,y)
+      c.fillText(text.trim(),t.cx,y)
+    }
   }
   c.restore()
   if(refs){
@@ -145,5 +164,5 @@ export function preview(gel,b,photo,canvas) {
     }
   }
   return !lines?'Too many long labels for a key. Some labels will be small. Export Excel for full text.':
-    refs?'Long labels use well references. Full text appears in the JPG key.':''
+    refs?'The JPG key also lists long labels in full.':''
 }

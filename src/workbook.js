@@ -1,6 +1,7 @@
 import {saveDocument} from './save-document.js'
 import {linkedEntry} from './bench.js'
 import {zipSync,strToU8} from 'fflate'
+import {groupAt} from './bands.js'
 import {name} from './layout.js'
 
 const xml=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
@@ -10,11 +11,20 @@ const packageRel='http://schemas.openxmlformats.org/package/2006/relationships'
 const header=['Image','Date','Well','Sample ID','Genotype','Estimated bp','Rule (bp)','Review status','Band edits','Image ID','Gelmark version','Row settings','Edited positions (px)']
 function* records(gels){
   const mapped=gels.some(g=>g.rows.some(row=>row.bench))
-  yield mapped?[...header,'Bench plan','Plan code','Plan date','Plate well','Planned lane','Planned ID','Lane role','Plan check','Gel number']:header
+  const mixed=gels.some(g=>g.rows.some(row=>row.analysis?.ruleGroups?.length))
+  const headers=mapped?[...header,'Bench plan','Plan code','Plan date','Plate well','Planned lane','Planned ID','Lane role','Plan check','Gel number']:[...header]
+  if(mixed)headers.push('Rule set')
+  yield headers
   for(const g of gels)for(const [k,row] of g.rows.entries()){
     const a=row.analysis
-    const settings=a?JSON.stringify({rules:a.rules,limits:a.limits,noBandLabel:a.noBandLabel,warning:a.warning,
-      ladders:a.ladders.map(l=>({well:name(k,l.i),marks:l.marks.map(m=>[m.d,m.bp])}))}):''
+    const settings=new Map()
+    if(a){
+      const ladders=a.ladders.map(l=>({well:name(k,l.i),marks:l.marks.map(m=>[m.d,m.bp])}))
+      for(const set of [a,...a.ruleGroups||[]]){
+        const {rules,limits,noBandLabel,warning}=set
+        settings.set(set,JSON.stringify({rules,limits,noBandLabel,warning,ladders}))
+      }
+    }
     for(let i=0;i<row.n;i++){
       const [id,label]=row.cells[i],r=row.review?.[i]
       const ref=row.analysis?.ladders.find(l=>l.i===i)
@@ -22,12 +32,14 @@ function* records(gels){
       const status=ref?'Ladder':label&&!auto?'Manual':!r?'Not analysed':
         auto?'Approved · '+r.why:r.decision==='blank'?'Left blank · '+r.why:r.label?'Not applied · '+r.why:r.why
       const values=ref?ref.marks.filter(m=>m.bp).map(m=>m.bp):r?.values.map(v=>v==null?'?':+v.toFixed(2))||[]
+      const set=a&&groupAt(a,i)
       const fields=[g.name,g.date,name(k,i),id,label,values.join(', '),r?.sizes?.join(' + ')||'',status,a?.edits?.[i]?'Yes':'',
-        g.imageId,GELMARK_VERSION,settings,a?.edits?.[i]?.map(m=>m.d).join(', ')||'']
+        g.imageId,GELMARK_VERSION,settings.get(set||a)||'',a?.edits?.[i]?.map(m=>m.d).join(', ')||'']
       if(mapped){
         const b=linkedEntry(g,k,i)
         fields.push(...(b?[b.title,b.code,b.date,b.from,b.well,b.id,b.role,b.changed?'Check mapping':b.well===b.actual?'Confirmed':'Moved',String(b.gelNumber||1)]:Array(9).fill('')))
       }
+      if(mixed)fields.push(!a||ref?'':set?.title||'Default')
       yield fields
     }
   }

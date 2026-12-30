@@ -3,7 +3,7 @@
 export async function saveProjectFile(build,title){
   const stem=(title||'Gelmark').replace(/[<>:"/\\|?*\x00-\x1F]/g,'-').trim().slice(0,90)||'Gelmark'
   const name=stem+'.gelmark'
-  if(DESKTOP)return saveWindows(await build())
+  if(DESKTOP)return saveWindows(await build(),name)
   if(window.showSaveFilePicker){
     let handle
     try{
@@ -40,9 +40,9 @@ function request(message){
     try{bridge.postMessage(message)}catch(e){bridge.removeEventListener('message',answer);reject(e)}
   })
 }
-async function saveWindows(blob){
+async function saveWindows(blob,name){
   // One acknowledged block at a time. Never base64-encode an entire experiment.
-  const status=await request('project:start:'+blob.size)
+  const status=await request('project:start:'+blob.size+':'+name)
   if(status==='cancelled')return status
   if(status!=='ready')throw Error('Windows could not start the save.')
   try{

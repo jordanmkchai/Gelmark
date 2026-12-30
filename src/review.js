@@ -1,4 +1,4 @@
-import {classify} from './bands.js'
+import {classify,rulesAt,groupAt} from './bands.js'
 import {box,cropImage,preview,letter,name,photoBounds} from './layout.js'
 import {applyCalls} from './presets.js'
 
@@ -133,7 +133,7 @@ export function createReview({g,k,lanes,images,original,draft,parsed,results,sel
       const center=(l.x-b.x)/b.w
       const width=Math.min(pitch/b.w,.95)
       const left=Math.max(0,Math.min(1-width,center-width/2))
-      return '<button data-lane="'+i+'" aria-label="Inspect '+nameOf(i)+'" style="left:'+percent(left)+';width:'+percent(width)+'"><b>'+nameOf(i)+'</b><span></span></button>'
+      return '<button data-lane="'+i+'" aria-label="Inspect '+nameOf(i)+'" style="left:'+percent(left)+';width:'+percent(width)+'"><b>'+esc(row.cells[i][0].trim()||nameOf(i))+'</b><span></span></button>'
     }).join('')
     $('reviewLanes').onclick=e=>{
       const el=e.target.closest('[data-lane]')
@@ -159,7 +159,7 @@ export function createReview({g,k,lanes,images,original,draft,parsed,results,sel
       const call=refs.has(i)?'M':pending(i)?'?':value(i)||'–'
       button.lastElementChild.textContent=call
       button.classList.toggle('flag',pending(i))
-      button.title=nameOf(i)+' · '+status(i)+' · '+call
+      button.title=[nameOf(i),row.cells[i][0],status(i),call].filter(Boolean).join(' · ')
     }
     const rail=$('reviewSurface'),active=buttons[current]
     const x0=active.offsetLeft,x1=x0+active.offsetWidth
@@ -177,7 +177,7 @@ export function createReview({g,k,lanes,images,original,draft,parsed,results,sel
     if(!r.label)return 'Check the markers and rules. You can also enter a genotype in Annotations.'
     if(r.why==='No band')return 'An unused well can look empty. Confirm the sample was loaded.'
     if(r.boundary){
-      const gap=Math.min(...r.values.flatMap(v=>parsed.ranges.flatMap(t=>[Math.abs(t.from-v),Math.abs(t.to-v)])))
+      const gap=Math.min(...r.values.flatMap(v=>rulesAt(parsed,i).ranges.flatMap(t=>[Math.abs(t.from-v),Math.abs(t.to-v)])))
       return (gap<.005?'At a range limit':size(gap)+' bp from a range limit')+'. Check the original before approving.'
     }
     return r.faint?'Check the weak signal against the original before approving.':'Check the marked positions before approving.'
@@ -192,6 +192,7 @@ export function createReview({g,k,lanes,images,original,draft,parsed,results,sel
     panel.innerHTML='<div class="inspectorTop"><span class="eyebrow">Lane inspector</span><div class="stepPair">'+
       '<button id="prevLane" aria-label="Previous lane">'+icon('ChevronLeft')+'</button><button id="nextLane" aria-label="Next lane">'+icon('ChevronRight')+'</button></div></div>'+
       '<h2 id="currentWell" aria-live="polite">'+title+'</h2>'+
+      (!ladder&&draft.ruleGroups?.length?'<p class="wellRuleName">Rules · '+esc(groupAt(draft,i)?.title||'Default')+'</p>':'')+
       '<section class="magnifier"><div id="bandZoom"><img alt="Enlarged '+nameOf(i)+'" src="'+images[i]+'">'+
       (ladder?.marks||bands).map((b,j)=>'<i style="top:'+percent(b.d/Math.max(1,lane.length))+'"></i>').join('')+'</div>'+
       '<dl><dt>Estimated size</dt><dd>'+esc(ladder?'Reference':r.values.length?sizes(i).join(' + ')+' bp':'–')+'</dd>'+
@@ -260,7 +261,8 @@ export function createReview({g,k,lanes,images,original,draft,parsed,results,sel
           (!printing?'<td>'+(eligible?'<input aria-label="Apply '+nameOf(i)+'" type="checkbox" data-pick="'+i+'" '+(selection.has(i)?'checked':'')+'>':'')+'</td>':'')+
           '<td><button class="plain" data-well-link="'+i+'" aria-label="Inspect well '+nameOf(i)+'">'+nameOf(i)+'</button></td><td>'+esc(row.cells[i][0]||'–')+'</td>'+
           '<td>'+esc(sizes(i).join(', ')||'–')+'</td>'+(refs.size?'<td>'+(r.sizes?.join(' + ')||'–')+'</td>':'')+
-          '<td><strong>'+esc((printing?value(i):label(i))||'–')+'</strong></td><td><span class="reason '+(pending(i)?'review':selection.has(i)?'matched':'')+'">'+
+          '<td><strong>'+esc((printing?value(i):label(i))||'–')+'</strong>'+
+          (!refs.has(i)&&draft.ruleGroups?.length?'<small class="wellRuleName">'+esc(groupAt(draft,i)?.title||'Default')+'</small>':'')+'</td><td><span class="reason '+(pending(i)?'review':selection.has(i)?'matched':'')+'">'+
           (pending(i)?icon('TriangleAlert'):selection.has(i)?icon('Check'):'')+esc(status(i))+'</span></td></tr>'
       }).join('')+'</tbody>'
     const headings=Array.from($('callTable').tHead.rows[0].cells,c=>c.textContent)

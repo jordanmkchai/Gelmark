@@ -1,7 +1,7 @@
 /* Bench planning and print sheets */
 #benchPaper{display:none}
-.start .startActions{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
-#openProject,#openBench{height:44px;color:var(--dark);border-color:#959ed5}
+.start .startActions{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr));width:min(450px,100%)}
+#openProject,#openBench,#openTemplate{height:44px;color:var(--dark);border-color:#959ed5}
 #empty .privacy .ico{flex-shrink:0}
 #empty .privacy{line-height:1.5}
 .startLinks,.localChoice,.projectTools{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
@@ -28,7 +28,7 @@
 @media(max-width:680px){
   .projectTools{gap:5px 7px}
   .projectTools #draftStatus{margin:0}
-  .start .startActions{flex-direction:column;width:100%}
+  .start .startActions{grid-template-columns:1fr;justify-items:center}
   .start .startActions button{width:min(280px,100%)}
   .start .startLinks{gap:0 5px}
   .start .startLinks button{padding:0 5px}

@@ -3,6 +3,12 @@ import {parseRules,validateLadder} from './bands.js'
 
 const storage='gelmark.analysisTemplates.v1'
 export const presetKey='gelmark.presets.v1'
+// Older builds only understand one rule set per row. Never expose a mixed
+// preset as a single-set preset in the same Windows or browser profile.
+const mixedKey='gelmark.mixedPresets.v1'
+export function savedPresets(){
+  return [...available(presetKey),...available(mixedKey)]
+}
 export function readList(key){
   try{
     const list=JSON.parse(localStorage.getItem(key)||'[]')
@@ -13,12 +19,68 @@ export function readList(key){
 function available(key){
   try{return readList(key)}catch{return []}
 }
-export function uniqueName(title){
-  title=title.trim()
+const sameName=(a,b)=>typeof a==='string'&&a.trim().toLowerCase()===b.trim().toLowerCase()
+export function templateTitle(value){
+  const title=value.trim()
   if(!title||title.length>60)throw Error('Enter a template name up to 60 characters.')
-  if([...readList(storage),...readList(presetKey),...library()].some(p=>typeof p?.title==='string'&&p.title.trim().toLowerCase()===title.toLowerCase()))
-    throw Error('That name is in use. Choose a new name.')
   return title
+}
+function existing(title){
+  for(const key of [storage,presetKey,mixedKey]){
+    const list=readList(key)
+    const index=list.findIndex(p=>sameName(p?.title,title))
+    if(index!==-1)return {key,list,index,item:list[index]}
+  }
+}
+export function localType(title){
+  try{
+    const entry=existing(title)
+    if(entry)return entry.key===storage?'template':'preset'
+  }catch{}
+}
+function checkName(title){
+  if(existing(title)||library().some(t=>sameName(t.title,title)))
+    throw Error('That name is in use. Choose a different name.')
+}
+export function renameSaved(oldTitle,newTitle){
+  const title=templateTitle(newTitle),entry=existing(oldTitle)
+  if(!entry||entry.item.title!==oldTitle)throw Error('Reopen this saved item before renaming it.')
+  if(!sameName(oldTitle,title))checkName(title)
+  entry.item.title=title
+  storeList(entry.key,entry.list)
+  return title
+}
+// Never replace a different type of record or a file-only calculation.
+export function saveNamed(key,item){
+  if(key===presetKey&&item.ruleGroups?.length)key=mixedKey
+  const entry=existing(item.title)
+  if(!entry){
+    if(key!==storage||!projectItems.some(t=>t.title===item.title))checkName(item.title)
+    storeList(key,[...readList(key),item])
+    return item
+  }
+  const old=entry.item
+  if(entry.key===mixedKey&&key===presetKey)key=mixedKey
+  const upgrade=entry.key===presetKey&&key===mixedKey
+  if((entry.key!==key&&!upgrade)||key===storage&&(!!old.ladder!==!!item.ladder||!!old.ruleset!==!!item.ruleset))
+    throw Error('That name is in use for a different type of preset. Choose another name.')
+  const type=key===storage?'template':'preset'
+  if(!confirm('Replace saved '+type+' “'+old.title+'” on this device? Existing projects keep their settings.'))
+    throw Error('Name already in use. Original '+type+' kept.')
+  // The user may have changed the library in another window during confirmation.
+  if(JSON.stringify(readList(entry.key))!==JSON.stringify(entry.list))throw Error('Saved items changed. Reopen and try again.')
+  if(upgrade){
+    // Write the new copy first. A quota error must leave the original intact.
+    const previous=readList(mixedKey)
+    if(previous.some(t=>sameName(t?.title,item.title)))throw Error('Reopen the saved preset and try again.')
+    storeList(mixedKey,[...previous,item])
+    try{storeList(presetKey,entry.list.filter((_,i)=>i!==entry.index))}
+    catch(e){storeList(mixedKey,previous);throw e}
+  }else{
+    entry.list[entry.index]=item
+    storeList(key,entry.list)
+  }
+  return item
 }
 export function storeList(key,items){
   try{localStorage.setItem(key,JSON.stringify(items))}
@@ -27,12 +89,13 @@ export function storeList(key,items){
 
 // Ladder templates contain a sequence only. A dash is an explicit unknown band,
 // which must occupy a place in the new image, just like a known size.
+export const ladderSteps=[25,50,100,200,500,1000]
 export function ladderSpec({sizes,step=0}){
   if(!Array.isArray(sizes)||sizes.some(s=>s!==''&&!/^\d+$/.test(String(s))))throw Error('Enter whole bp sizes. Use a dash for an unknown band.')
   const values=sizes.map(s=>s===''?'':Number(s))
   const problem=validateLadder({marks:values.map((bp,j)=>({bp,d:-j}))})
   if(problem)throw Error(problem)
-  const uniform=[25,50,100,200,500,1000].includes(step)&&values.every((v,i)=>v===step*(i+1))
+  const uniform=ladderSteps.includes(step)&&values.every((v,i)=>v===step*(i+1))
   return {sizes:values,step:uniform?step:0}
 }
 export const fromRef=ref=>ladderSpec({sizes:ref.marks.map(m=>m.bp),step:ref.step})
@@ -57,18 +120,16 @@ export function configuration({title,ladder,ruleset}){
   return {title,ladder:ladder?ladderSpec(ladder):null,ruleset:ruleset?ruleSpec(ruleset):null}
 }
 export function saveTemplate(title,ladder,ruleset){
-  const item=configuration({title:uniqueName(title),ladder,ruleset})
-  storeList(storage,[...readList(storage),item])
-  return item
+  return saveNamed(storage,configuration({title:templateTitle(title),ladder,ruleset}))
 }
 // Existing fixed-column presets also offer their component parts for other gels.
 let projectItems=[]
 const samePart=(a,b,key)=>JSON.stringify(a[key])===JSON.stringify(b[key])
-export function useProjectTemplates(items){
+export function useProjectTemplates(items,append=false){
   // Plans and gels save the two parts separately and often repeat the same
   // template. Rejoin matching names only when each part has a single version.
   const byName=new Map()
-  for(const source of items){
+  for(const source of append?[...projectItems,...items]:items){
     const item=configuration(source)
     if(!byName.has(item.title))byName.set(item.title,new Map())
     byName.get(item.title).set(JSON.stringify(item),item)
@@ -89,19 +150,24 @@ export function library(){
   for(const t of available(storage)){
     try{items.push(configuration(t))}catch{/* Skip a damaged record without rewriting storage. */}
   }
-  for(const p of available(presetKey)){
+  for(const p of savedPresets()){
     try{
-      const ruleset=ruleSpec(p,!!p.refs.length)
       const distinct=new Map()
       for(const ref of p.refs){
         const ladder=ladderSpec(ref)
         if(!distinct.has(JSON.stringify(ladder.sizes)))distinct.set(JSON.stringify(ladder.sizes),{i:ref.i,ladder})
       }
-      if(distinct.size<=1)items.push(configuration({title:p.title,ladder:[...distinct.values()][0]?.ladder,ruleset}))
-      else{
-        items.push(configuration({title:p.title,ruleset}))
-        for(const {i,ladder} of distinct.values())items.push(configuration({title:p.title+' · column '+(i+1),ladder}))
+      // Distinguish individual rule sets from the complete fixed-column preset.
+      const ladder=distinct.size===1?[...distinct.values()][0].ladder:null
+      const mixed=p.ruleGroups?.length
+      if(!mixed||p.rules.some(r=>r.bp||r.label)||p.noBandLabel){
+        const title=mixed?p.title+' · Default':p.title
+        items.push(configuration({title,ladder,ruleset:ruleSpec(p,!!p.refs.length)}))
       }
+      for(const set of p.ruleGroups||[])
+        items.push(configuration({title:p.title+' · '+set.title,ladder,ruleset:set}))
+      if(distinct.size>1)for(const {i,ladder} of distinct.values())
+        items.push(configuration({title:p.title+' · column '+(i+1),ladder}))
     }catch{/* Keep valid templates usable if a legacy record is damaged. */}
   }
   for(const item of projectItems){

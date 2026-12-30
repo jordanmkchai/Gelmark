@@ -1,20 +1,22 @@
-import {parseRules,classify,profiles,validateLadder} from './bands.js'
+import {parseRowRules,classify,profiles,validateLadder} from './bands.js'
 import {letter} from './layout.js'
-import {uniqueName,readList,storeList,presetKey as key,library} from './templates.js'
+import {saveNamed,templateTitle,savedPresets as presets,presetKey as key,library} from './templates.js'
 const $=id=>document.getElementById(id)
 
-export function presets(){
-  try{return readList(key)}catch{return []}
-}
-export function savePreset(title,draft){
-  title=uniqueName(title)
-  const list=readList(key)
-  parseRules(draft.ladders.length?draft.rules:[],draft.limits,draft.noBandLabel,draft.warning)
+export {presets}
+export function savePreset(title,draft,count){
+  title=templateTitle(title)
+  parseRowRules(draft,count)
   const {rules,limits,noBandLabel,warning}=draft
   // Never transfer pixel coordinates, user labels, edits or approvals.
   const refs=draft.ladders.map(({i,step,marks})=>({i,step,sizes:marks.map(m=>m.bp)}))
-  list.push({title,rules,limits,noBandLabel,warning,refs})
-  storeList(key,list)
+  const item={title,rules,limits,noBandLabel,warning,refs}
+  if(draft.ruleGroups?.length){
+    item.ruleGroups=draft.ruleGroups.map(({title,wells,rules,limits,noBandLabel,warning})=>
+      ({title,wells,rules,limits,noBandLabel,warning}))
+    item.wellCount=count
+  }
+  return saveNamed(key,item)
 }
 export function presetOptions(list,esc){
   return list.map((p,i)=>'<option value="'+i+'">'+esc(p.title)+'</option>').join('')
@@ -30,7 +32,13 @@ export function projectPreset(p,lanes){
     if(problem)throw Error(problem)
     return {i,step,marks,confirmed:false}
   })
-  return structuredClone({rules,limits,noBandLabel,warning,ladders,edits:{}})
+  const draft=structuredClone({rules,limits,noBandLabel,warning,ladders,edits:{}})
+  if(p.ruleGroups?.length){
+    if(p.wellCount!==lanes.length)throw Error('This preset needs a row of '+p.wellCount+' wells')
+    draft.ruleGroups=structuredClone(p.ruleGroups)
+    parseRowRules(draft,lanes.length)
+  }
+  return draft
 }
 export function applyCalls(row,draft,results,selection){
   row.analysis=structuredClone(draft)
@@ -79,7 +87,7 @@ export function batchDialog(gels,k,{dialog,esc,strip,record,done}){
     candidates=[];update()
     $('batchError').textContent=''
     $('batchParts').hidden=!custom
-    let p=list[+$('batchPreset').value],rules
+    let p=list[+$('batchPreset').value]
     try{
       if(custom){
         const rule=rulesets[+$('batchRules').value].ruleset
@@ -91,7 +99,7 @@ export function batchDialog(gels,k,{dialog,esc,strip,record,done}){
         if(!ladder&&rule.rules.some(r=>r.bp))throw Error('Choose a ladder for size-based rules.')
         p={...rule,refs:ladder?cols.map(n=>({i:n-1,...ladder})):[]}
       }
-      rules=parseRules(p.refs.length?p.rules:[],p.limits,p.noBandLabel,p.warning)
+      parseRowRules({...p,ladders:p.refs},p.wellCount||96)
     }catch(e){$('batchError').textContent=e.message;return}
     candidates=gels.map((g,index)=>{
       const el=document.createElement('article')
@@ -105,7 +113,7 @@ export function batchDialog(gels,k,{dialog,esc,strip,record,done}){
         if(row.x2-row.x<row.n||Math.abs(row.y2-row.y)>(row.x2-row.x)*.25||next&&(next.y<=row.y||next.y2<=row.y2))throw Error('Check alignment')
         const lanes=profiles(g,j)
         const draft=projectPreset(p,lanes)
-        const results=classify(lanes,draft.ladders,rules)
+        const results=classify(lanes,draft.ladders,parseRowRules(draft,lanes.length))
         const selected=[]
         let pending=0
         results.forEach((r,i)=>{

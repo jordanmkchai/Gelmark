@@ -661,7 +661,7 @@ export function benchPlanner({dialog,esc,addFiles,active,images,selectImage,appl
     match(g,plans().find(p=>p.code===key))
   }
   home()
-  return {match,status,hasSeries:g=>plans().some(p=>layouts(p).length>1&&fits(p,g)),restore(items){
+  return {match,status,plans,hasSeries:g=>plans().some(p=>layouts(p).length>1&&fits(p,g)),restore(items){
     restore(items)
     home()
   },openPlan:p=>editor(structuredClone(p))}

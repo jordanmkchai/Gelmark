@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jordan Chai
 import {saveProject} from './project.js'
 import {saveMessage} from './project-file.js'
-import {library,configuration,saveTemplate,ladderSpec,sizeText,partOptions,planSettings} from './templates.js'
+import {library,configuration,saveTemplate,renameSaved,localType,ladderSpec,ladderSteps,useProjectTemplates,sizeText,partOptions,planSettings} from './templates.js'
 import {ruleInputs,bindRuleInputs} from './rule-inputs.js'
 
 export function templateOptions(items,esc,index=-1){
@@ -12,24 +12,36 @@ export function editTemplates(esc,onSave=()=>{},fromFile=false,initialPart=null)
   const modal=document.createElement('dialog')
   modal.className='libraryDialog'
   modal.setAttribute('aria-labelledby','libraryTitle')
-  modal.innerHTML='<div class="heading"><h2 id="libraryTitle">Analysis templates</h2><button id="libraryClose" aria-label="Close templates" class="plain square">×</button></div>'+
+  modal.innerHTML='<div class="heading"><h2 id="libraryTitle">Ladder &amp; rule templates</h2><button id="libraryClose" aria-label="Close templates" class="plain square">×</button></div>'+
     '<div class="libraryBody"><div class="libraryFields"><label>Available templates<select id="libraryList"></select></label>'+
-    '<label>Template name<input id="templateName" maxlength="60" placeholder="Name this template" autocomplete="off"></label></div>'+
+    '<label>Template name<input id="templateName" maxlength="60" placeholder="Name this template" autocomplete="off"></label>'+
+    '<button id="renameTemplate" hidden>Rename</button></div>'+
     '<div class="libraryTypes"><label><input type="checkbox" id="withLadder" checked> Ladder sizes</label>'+
     '<label><input type="checkbox" id="withRules"> Genotype rules</label></div>'+
-    '<section id="sizesSection"><label for="templateSizes"><b>Band sizes in bp · bottom to top</b></label>'+
-    '<textarea rows="3" id="templateSizes" placeholder="Enter sizes separated by commas, spaces or lines"></textarea>'+
-    '<p class="fine">Enter at least two increasing sizes. Use a dash for an unknown marker. Each image keeps its own positions.</p><div id="sizePreview"></div></section>'+
+    '<section id="sizesSection"><div class="libraryFields"><label>Ladder spacing<select id="templateSpacing">'+
+    '<option value="0">Custom sizes</option>'+ladderSteps.map(n=>'<option value="'+n+'">'+n+' bp</option>').join('')+'</select></label>'+
+    '<label id="countField" hidden>Number of bands<input id="templateCount" type="number" min="2" max="4096" step="1" placeholder="Enter band count"></label></div>'+
+    '<div id="customSizes"><label for="templateSizes"><b>Band sizes in bp · bottom to top</b></label>'+
+    '<textarea rows="2" id="templateSizes" placeholder="Enter sizes separated by commas, spaces or lines"></textarea>'+
+    '<p class="fine">Enter at least two increasing sizes. Use a dash for an unknown marker.</p></div>'+
+    '<p class="fine" id="spacingHint" hidden>Fixed spacing starts at the first step. Check the sizes against your ladder chart. For uneven steps, choose Custom sizes.</p>'+
+    '<div id="sizePreview" role="status"></div></section>'+
     '<section id="ruleSection" hidden></section></div>'+
-    '<div class="libraryFooter"><div role="status" id="libraryMessage"></div><button id="libraryDone">Done</button><button id="templateProject">Save project</button><button id="storeTemplate" class="primary">Save template</button></div>'
+    '<div class="libraryFooter"><div role="status" id="libraryMessage"></div><button id="libraryDone">Done</button><button id="templateProject">Save template file</button><button id="storeTemplate" class="primary">Save template</button></div>'
   document.body.append(modal)
   const $=id=>modal.querySelector('#'+id)
-  let items=[],draft,dirty=false,current=''
+  let items=[],draft,dirty=false,current='',edited=false
   function message(s,bad=false){
     $('libraryMessage').textContent=s
     $('libraryMessage').classList.toggle('warning',bad)
   }
   function readSizes(){
+    const step=+$('templateSpacing').value
+    if(step){
+      const count=$('templateCount').valueAsNumber
+      if(!Number.isInteger(count)||count<2||count>4096)throw Error('Enter a whole number of bands from 2 to 4096.')
+      return ladderSpec({sizes:Array.from({length:count},(_,i)=>(i+1)*step),step})
+    }
     const raw=$('templateSizes').value.trim()
     if(!raw)throw Error('Enter the ladder sizes first.')
     if(/(^|,)\s*(,|$)/.test(raw))throw Error('Use a dash for an unknown marker.')
@@ -38,7 +50,10 @@ export function editTemplates(esc,onSave=()=>{},fromFile=false,initialPart=null)
   }
   function preview(){
     let text=''
-    if($('templateSizes').value.trim()){
+    const fixed=+$('templateSpacing').value>0
+    $('countField').hidden=$('spacingHint').hidden=!fixed
+    $('customSizes').hidden=fixed
+    if(fixed?$('templateCount').value:$('templateSizes').value.trim()){
       try{
         const spec=readSizes()
         text=spec.sizes.length+' markers · '+sizeText(spec)+' bp'
@@ -52,22 +67,37 @@ export function editTemplates(esc,onSave=()=>{},fromFile=false,initialPart=null)
     $('storeTemplate').disabled=$('sizesSection').hidden&&$('ruleSection').hidden
   }
   function open(t){
-    dirty=false
+    dirty=edited=false
     items=library()
     current=String(items.findIndex(item=>item.title===t?.title))
     $('libraryList').innerHTML='<option value="-1">New template</option>'+templateOptions(items,esc)
     $('libraryList').value=current
     $('templateName').value=t?.title||''
     $('withLadder').checked=t?!!t.ladder:initialPart!=='ruleset'
-    $('withRules').checked=t?!!t.ruleset:initialPart==='ruleset'
+    $('withRules').checked=t?!!t.ruleset:initialPart==='ruleset'||initialPart==='combined'
+    $('templateSpacing').value=String(t?.ladder?.step||0)
+    $('templateCount').value=t?.ladder?.sizes.length||''
     $('templateSizes').value=t?.ladder?sizeText(t.ladder):''
-    $('storeTemplate').textContent=t?'Save as new':'Save template'
+    $('renameTemplate').hidden=!t||!localType(t.title)
+    nameControls()
     draft=structuredClone(t?.ruleset||{rules:[{bp:'',label:''},{bp:'',label:''}],limits:{},warning:2,noBandLabel:''})
     $('ruleSection').innerHTML=ruleInputs(draft,true,esc)
     bindRuleInputs($('ruleSection'),draft,true,esc,s=>message(s,!!s))
     toggle();preview()
-    message(t?'Use a new name to save changes. The original stays available.':'Choose one or both. Reuse them on any gel.')
+    message(t?localType(t.title)?'Edit the name to rename or save a copy.':'Available in this window. Save a copy to keep it on this device.':'Save ladder sizes and rules together in one .gelmark file.')
     modal.querySelector('.libraryBody').scrollTop=0
+  }
+  function nameControls(){
+    const t=items[current],changed=t&&$('templateName').value.trim()!==t.title
+    $('renameTemplate').disabled=!changed||edited
+    $('storeTemplate').textContent=changed?'Save as new':t&&localType(t.title)==='template'?'Update template':'Save template'
+  }
+  $('renameTemplate').onclick=()=>{
+    try{
+      const title=renameSaved(items[current].title,$('templateName').value)
+      open(library().find(t=>t.title===title))
+      message('Renamed to “'+title+'”. Saved projects keep their original settings.')
+    }catch(e){message(e.message,true)}
   }
   function canLeave(){
     return !dirty||confirm('Leave without saving these template edits?')
@@ -76,19 +106,28 @@ export function editTemplates(esc,onSave=()=>{},fromFile=false,initialPart=null)
     if(canLeave())open(items[+e.target.value])
     else e.target.value=current
   }
-  $('templateSizes').oninput=preview
+  $('templateCount').oninput=$('templateSizes').oninput=preview
+  $('templateSpacing').onchange=()=>{
+    preview()
+    if(+$('templateSpacing').value)$('templateCount').select()
+  }
   $('withRules').onchange=$('withLadder').onchange=toggle
   modal.oninput=e=>{
-    if(e.target!==$('libraryList')){dirty=true;message('')}
+    if(e.target===$('libraryList'))return
+    if(e.target!==$('templateName'))edited=true
+    dirty=true;nameControls();message('')
   }
-  $('ruleSection').onclick=e=>{if(e.target.closest('button'))dirty=true}
+  $('ruleSection').onclick=e=>{if(e.target.closest('button')){dirty=edited=true;nameControls()}}
   $('templateProject').onclick=async()=>{
     try{
       const item=configuration({title:$('templateName').value.trim(),ladder:$('withLadder').checked?readSizes():null,ruleset:$('withRules').checked?draft:null})
       modal.inert=true
       const result=await saveProject({templates:[item]},item.title)
-      if(result!=='cancelled')dirty=false
-      message(saveMessage(result))
+      if(result!=='cancelled'){
+        useProjectTemplates([item],true)
+        dirty=false
+      }
+      message(saveMessage(result).replace('Project','Template')+(result!=='cancelled'?' · Available in this window.':''))
     }catch(e){message(e.message,true)}
     finally{modal.inert=false}
   }
@@ -104,15 +143,34 @@ export function editTemplates(esc,onSave=()=>{},fromFile=false,initialPart=null)
   modal.onclose=()=>modal.remove()
   if(fromFile){
     const choices=library()
-    open(choices.find(t=>JSON.stringify(t)===JSON.stringify(fromFile))||choices.at(-1))
+    open(choices.find(t=>JSON.stringify(t)===JSON.stringify(fromFile))||
+      choices.find(t=>t.fileTitle===fromFile.title&&JSON.stringify(configuration({...t,title:t.fileTitle}))===JSON.stringify(fromFile))||
+      choices.find(t=>t.title===fromFile.title))
   }else open()
-  if(fromFile)message('Project template · Available in this window. Save as new to keep a copy in this profile.')
   modal.showModal()
 }
 
 // Change one part at a time. A combined template never replaces the other choice.
 export function gelTemplateFields(target,settings,esc,onChange){
   const items=library()
+  const both=items.filter(t=>t.ladder&&t.ruleset)
+  const combo=target.querySelector('#gelCombined')
+  const match=both.findIndex(t=>['ladder','ruleset'].every(key=>{
+    const saved=settings?.[key]
+    return saved&&(t.title===saved.title||t.fileTitle===saved.title)&&JSON.stringify(t[key])===JSON.stringify(saved[key])
+  }))
+  combo.innerHTML='<option value="-1" disabled>Choose a template</option>'+templateOptions(both,esc,match)+
+    '<option value="file">Open .gelmark template…</option>'
+  combo.value=String(match)
+  combo.onchange=()=>{
+    if(combo.value==='file'){
+      combo.value=String(match)
+      document.getElementById('analysisFile').click()
+      return
+    }
+    const item=both[+combo.value]
+    if(item)onChange(planSettings({ladder:item,ruleset:item}),true)
+  }
   for(const [key,id,create] of [['ladder','gelLadder','New ladder…'],['ruleset','gelRules','New rules…']]){
     const field=target.querySelector('#'+id)
     const {list,index}=partOptions(items,key,settings?.[key])

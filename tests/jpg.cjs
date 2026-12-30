@@ -2,7 +2,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
 const {chromium}=require('playwright'), gel=require('./gel.cjs')
 ;(async()=>{
   const html=fs.readFileSync('build/index.html')
-  assert.ok(fs.readFileSync('Gelmark-2.3.exe').includes(html))
+  assert.ok(fs.readFileSync('Gelmark-2.4.exe').includes(html))
   assert.doesNotMatch(html.toString(),/\.pptx|PowerPoint/i)
   const browser=await chromium.launch({channel:'msedge',headless:true})
   const page=await browser.newPage({viewport:{width:1350,height:910}})

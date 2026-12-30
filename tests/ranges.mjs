@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {classify,parseRules} from '../src/bands.js'
+import {classify,parseRules,parseRowRules} from '../src/bands.js'
 
 const patterns=[{bp:'300',label:'Cre'},{bp:'200',label:'+'},{bp:'300 + 200',label:'Both'}]
 const defaults=parseRules(patterns,{},'ND')
@@ -53,4 +53,25 @@ assert.throws(()=>parseRules(patterns,{200:{to:305}}),/overlap/)
 assert.throws(()=>parseRules(patterns,{300:{from:305}}),/include/)
 assert.throws(()=>parseRules(patterns,{300:{to:''}}),/positive/)
 assert.throws(()=>parseRules([...patterns,{bp:'200,300',label:'Duplicate'}]),/only one/)
-console.log('PASS: range boundaries, overrides, combined rules and faint matches')
+// Identical band positions, distinct boundaries, warnings and no-band labels.
+const group={title:'Second',wells:[2,4,6],rules:[{bp:'200',label:'B1'},{bp:'300',label:'B2'}],
+  limits:{300:{from:285}},noBandLabel:'Empty B',warning:1}
+const row={rules:patterns,limits:{},noBandLabel:'Empty A',warning:2,ladders:[ladder],ruleGroups:[group]}
+const sample=bp=>({bands:[band(bp)]})
+const laneData=[{bands:[]},sample(290),sample(290),{bands:[]},{bands:[]},sample(285),sample(285.5)]
+const grouped=classify(laneData,[ladder],parseRowRules(row,laneData.length))
+assert.deepEqual(grouped.map(r=>r.label),['','+','B2','Empty A','Empty B','+','B2'])
+assert.equal(grouped[5].boundary,false)
+assert.equal(grouped[6].boundary,true)
+assert.deepEqual(grouped[1].values,grouped[2].values)
+for(const wells of [[0],[2,2],[7],[-1],[1.5],[]]){
+  assert.throws(()=>parseRowRules({...row,ruleGroups:[{...group,wells}]},7),/sample well/)
+}
+assert.throws(()=>parseRowRules({...row,ruleGroups:[group,{...group,title:'Third'}]},7),/distinct sample/)
+assert.throws(()=>parseRowRules({...row,ruleGroups:[group,{...group,title:' second ',wells:[1]}]},7),/distinct name/)
+const triple=parseRowRules({...row,ruleGroups:[group,{...group,title:'Third',wells:[3],noBandLabel:'C'}]},7)
+assert.equal(classify(laneData,[ladder],triple)[3].label,'C')
+assert.throws(()=>parseRowRules({...row,rules:[],noBandLabel:''},7),/Default/)
+const all=parseRowRules({...row,rules:[],noBandLabel:'',ruleGroups:[{...group,wells:[1,2,3,4,5,6]}]},7)
+assert.equal(classify(laneData,[ladder],all)[1].label,'B2')
+console.log('PASS: ranges, overrides, mixed rules, invalid assignments and faint matches')

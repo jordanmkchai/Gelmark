@@ -31,7 +31,7 @@ const manifest=b=>JSON.parse(b.subarray(48,48+b.readUInt32BE(12)))
       bridge.postMessage=msg=>{
         if(msg.startsWith('project:start:')){
           window.blocks=[]
-          window.totalBytes=Number(msg.slice(14))
+          window.totalBytes=Number(msg.split(':')[2])
           send({type:'project',status:window.cancelProject?'cancelled':'ready'})
         }else if(msg.startsWith('project:data:')){
           window.blocks.push(msg.slice(13))
@@ -67,7 +67,7 @@ const manifest=b=>JSON.parse(b.subarray(48,48+b.readUInt32BE(12)))
     await click('#openTemplates')
     await q('#templateName').fill('Reference')
     await q('#templateSizes').fill('100,200,300,400,500,600')
-    await click('#withRules')
+    assert.ok(await q('#withRules').isChecked())
     await field('Rule 1 bp').fill('200')
     await field('Rule 1 genotype').fill('positive')
     await field('Rule 2 bp').fill('300')

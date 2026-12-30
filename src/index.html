@@ -27,6 +27,7 @@
   </div>
 </div></header>
 <input type="file" id="projectFile" hidden accept=".gelmark">
+<input type="file" id="analysisFile" hidden accept=".gelmark">
 <input type="file" id="files" multiple hidden accept="image/png,image/jpeg,image/webp,image/bmp,image/tiff,.tif,.tiff">
 <section id="empty" class="wrap">
   <div class="start">
@@ -35,8 +36,10 @@
     <p>Drop images or a .gelmark project here, or start with a plan.</p>
     <div class="startActions"><button id="browse" class="primary"><i data-icon="Upload"></i>Choose images</button>
       <button id="openProject"><i data-icon="FolderOpen"></i>Open project</button>
-      <button id="openBench"><i data-icon="Table2"></i>Plate &amp; gel planner</button></div>
-    <div class="startLinks"><button id="openTemplates" class="plain">Analysis templates</button></div>
+      <button id="openBench"><i data-icon="Table2"></i>Plate &amp; gel planner</button>
+      <button id="openTemplate"><i data-icon="Layers"></i>Open template</button></div>
+    <button id="openTemplates"><i data-icon="SlidersHorizontal"></i>Set up ladder &amp; rules</button>
+    <div class="startLinks"></div>
     <div class="formats">PNG &nbsp; · &nbsp; JPG &nbsp; · &nbsp; TIFF &nbsp; · &nbsp; BMP &nbsp; · &nbsp; WebP</div>
   </div>
   <div class="privacy"><i data-icon="LockKeyhole"></i><span>Your work stays on your computer. Nothing is uploaded to our servers.</span></div>
@@ -94,6 +97,7 @@
   <section class="card annotations">
     <div class="heading"><h2>Annotations</h2><button id="paste" title="Paste a table from a spreadsheet"><i data-icon="ClipboardPaste"></i>Paste</button></div>
     <div id="gelSettings" role="group" aria-label="Analysis defaults for this gel">
+      <label id="combinedField">Ladder + rules<select id="gelCombined"></select></label>
       <label>Ladder for this gel<select id="gelLadder"></select></label>
       <label>Genotype rules<select id="gelRules"></select></label>
     </div>

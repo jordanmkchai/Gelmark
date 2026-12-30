@@ -3,7 +3,7 @@ import {editTemplates,gelTemplateFields} from './template-editor.js'
 import {benchPlanner,linkedPlans} from './planner.js'
 import {openProjectFile,saveProject} from './project.js'
 import {saveMessage} from './project-file.js'
-import {useProjectTemplates} from './templates.js'
+import {library,planSettings,useProjectTemplates} from './templates.js'
 import {FolderOpen,Save} from 'lucide'
 import {rotateInto} from './geometry.js'
 import {straighten,thumbnail} from './straighten.js'
@@ -76,9 +76,9 @@ async function load(file){
   return g
 }
 function controls(){
-  $('gelLadder').disabled=$('gelRules').disabled=busy
+  $('gelCombined').disabled=$('gelLadder').disabled=$('gelRules').disabled=busy
   $('openProject').disabled=$('switchProject').disabled=$('saveProject').disabled=busy
-  $('openTemplates').disabled=$('openBench').disabled=$('matchBench').disabled=$('upload').disabled=$('browse').disabled=busy
+  $('openTemplate').disabled=$('openTemplates').disabled=$('openBench').disabled=$('matchBench').disabled=$('upload').disabled=$('browse').disabled=busy
   $('export').disabled=$('batch').disabled=$('excel').disabled=busy||!gels.length
   $('workspace').hidden=!gels.length
   $('empty').hidden=!!gels.length
@@ -225,15 +225,34 @@ function showGelDefaults(){
   const g=gel
   $('gelSettings').hidden=!g?.rows.length
   if(!g?.rows.length)return
-  gelTemplateFields($('gelSettings'),gelDefaults(g),esc,settings=>{
-    if(g!==gel||busy)return
-    record()
-    setGelDefaults(g.rows,settings)
-    setDirty(true)
-    showGelDefaults()
-    if(g.rows.some(row=>row.analysis))
-      inform('Saved rows unchanged. Open Ladders & genotypes to update a row.',5500)
-  })
+  gelTemplateFields($('gelSettings'),gelDefaults(g),esc,(settings,quick)=>applySettings(g,settings,quick))
+}
+function applySettings(g,settings,quick=false){
+  if(g!==gel||busy)return
+  record()
+  setGelDefaults(g.rows,settings)
+  setDirty(true)
+  showGelDefaults()
+  // Only begin a fresh analysis. Saved calls require an explicit reload.
+  if(quick&&g.rows[ri]&&!g.rows[ri].analysis)analyse(false)
+  else if(g.rows.some(row=>row.analysis))
+    inform('Saved rows unchanged. Open Ladders & genotypes to update a row.',5500)
+}
+$('analysisFile').onchange=async e=>{
+  const file=e.target.files[0],g=gel
+  e.target.value=''
+  if(!file||!g||busy)return
+  projectBusy(true)
+  let settings
+  try{
+    const data=await openProjectFile(file),item=data.templates[0]
+    if(data.plans.length||data.gels.length||data.templates.length!==1||!item?.ladder||!item.ruleset)
+      throw Error('Choose a template with both ladder sizes and rules. For other files, use Open project.')
+    settings=planSettings({ladder:item,ruleset:item})
+    useProjectTemplates([item],true)
+  }catch(err){inform(err.message,7000)}
+  finally{projectBusy(false)}
+  if(settings)applySettings(g,settings,true)
 }
 function refresh(){
   bench.status(gel)
@@ -319,7 +338,7 @@ function draw(){
         under+=rect+' fill="#263ce1" fill-opacity=".10" stroke="#11131d" stroke-width="4"/>'+
           rect+' fill="none" stroke="#B6C6FF" stroke-width="2"/>'
       }
-      targets+='<rect data-row="'+k+'" data-well="'+i+'" x="'+(x-p*.49)+'" y="'+t+'" width="'+p*.98+'" height="'+h+'" fill="transparent"><title>'+name(k,i)+'</title></rect>'
+      targets+='<rect data-row="'+k+'" data-well="'+i+'" x="'+(x-p*.49)+'" y="'+t+'" width="'+p*.98+'" height="'+h+'" fill="transparent"><title>'+name(k,i)+(r.cells[i]?.[0]?' · '+esc(r.cells[i][0]):'')+'</title></rect>'
     }
     if(visible&&r.x-b.x>p*.85){
       const x=Math.max(u*.16,r.x-b.x-.87*p),y=r.y-b.y
@@ -329,9 +348,11 @@ function draw(){
   const items=visible?layout(gel,b,true):[]
   for(const t of items){
     const size=t.short?t.keySize:t.size
-    text+='<text data-label="'+t.id+'" x="'+t.cx+'" y="'+t.cy+'" fill="'+t.color+'" font-size="'+size+'" font-family="Arial,sans-serif" font-weight="bold" paint-order="stroke" stroke="'+t.halo+'" stroke-width="'+size*.18+'" stroke-linejoin="round">'+esc(t.short?t.key:t.value)+'</text>'
+    const label=t.lines.length===1?esc(t.short?t.key:t.value):
+      t.lines.map(line=>'<tspan x="'+t.cx+'" y="'+line.y+'">'+esc(line.text)+'</tspan>').join('')
+    text+='<text data-label="'+t.id+'" x="'+t.cx+'" y="'+t.cy+'" fill="'+t.color+'" font-size="'+size+'" font-family="Arial,sans-serif" font-weight="bold" paint-order="stroke" stroke="'+t.halo+'" stroke-width="'+size*.18+'" stroke-linejoin="round">'+label+'</text>'
   }
-  const long=items.filter(t=>t.short)
+  const long=items.filter(t=>t.needsKey)
   $('labelKey').hidden=!long.length
   $('labelKey').querySelector('div').innerHTML=long.map(t=>'<p><strong>'+t.id+'</strong> · '+esc(t.value)+'</p>').join('')
   svg.innerHTML='<g text-anchor="middle" dominant-baseline="central">'+under+text+'</g>'+(visible?targets:'')
@@ -484,11 +505,11 @@ $('date').onclick=()=>{
 }
 $('help').onclick=()=>dialog('How to use Gelmark',
   '<p><strong>Before the bench.</strong> Open Plate &amp; gel planner. Paste IDs or import a CSV or Excel sample sheet. Set the gel count and reserve lanes. Drag a well number onto another one to swap contents, or select two numbers. Check the maps and choose Download PDF or Print template. Each map fits one A4 landscape page. Save project makes a portable .gelmark file. Save plan keeps a copy in this profile. When you return, use Upload gel beside the plan or include its printed code in the image filename. Choose the correct gel number for each image. Check the proposed labels and swap positions if needed. Confirm with Apply labels.</p>'+
-  '<p><strong>Analysis templates.</strong> Save ladder sizes and genotype rules together or separately. Plan choices are optional. After matching, choose the ladder and rules above the row tabs for each image. Set manually lets you enter values in Ladders &amp; genotypes. Check each ladder before estimating genotypes. Saved rows keep their settings until you load and apply changes. Save template stores it in this profile. Save project creates a file you can open on another computer.</p>'+
+  '<p><strong>Analysis templates.</strong> On Home, choose Set up ladder &amp; rules. Pick a spacing and band count or enter custom sizes, then save both parts in one .gelmark file. Open template on the start screen reopens saved plans and templates. Plan choices are optional. After upload, select the row and choose a template in Ladder + rules. Confirm the ladder markers, then choose Estimate genotypes to go straight to Review. Edit rules lets you change settings or assign wells first. Set manually lets you enter values in Ladders &amp; genotypes. Check each ladder before estimating genotypes. Saved rows keep their settings until you load and apply changes. Save template keeps a copy in this profile. Save template file creates a file you can open on another computer.</p>'+
   '<p><strong>1. Add your images.</strong> Drop PNG, JPEG, WebP or TIFF files onto the page. TIFF files use the first page.</p>'+
   '<p><strong>2. Check the wells.</strong> Detection works best on horizontal rows with evenly spaced, visible slots. Use Adjust wells to change a row, correct the count, or restore trimmed camera margins.</p>'+
   '<p><strong>3. Add labels.</strong> Click a lane or a field. The sample ID appears above the well and the genotype below it. Leave any field blank. Press Tab to switch fields or Enter to move down. Paste two spreadsheet columns for faster entry.</p>'+
-  '<p><strong>4. Check genotypes.</strong> Open Ladders &amp; genotypes for each row. Verify ladder sizes, enter the rules and adjust the accepted ranges. At a shared limit, the higher band wins. Check each faint suggestion against the image and tick Use to approve it. You can also label wells with no detected band.</p>'+
+  '<p><strong>4. Check genotypes.</strong> Open Ladders &amp; genotypes for each row. Verify ladder sizes, enter the rules and adjust the accepted ranges. At a shared limit, the higher band wins. For a mixed row, choose Add rule set, select the wells and enter or load rules. The remaining wells use Default. Check each faint suggestion against the image and tick Use to approve it. You can also label wells with no detected band.</p>'+
   '<p><strong>5. Export.</strong> Add a date if needed. Export JPG saves each gel and its labels as a 1920 × 1080 image. Selection outlines and row letters stay in the editor.</p>'+
     '<p><strong>6. Review and reuse.</strong> Review shows the selected lane beside the gel. Approve &amp; next moves to the next flagged well. Edit bands in the inspector. Apply decisions to save your work. Save a preset in Rules, then use Batch analysis to check the same row across images. The sun icon adjusts the view only.</p>'+
     '<p><strong>7. Keep your work.</strong> Save project (Ctrl+S) includes original images, applied edits, linked plans and their settings. Open project restores them here or on another computer. Files contain sample IDs and are unencrypted. Keep them in a trusted folder. Autosave drafts is off by default. Turn it on for a recovery copy in this profile. Anyone using this profile may see it. Clearing site data can erase it. Excel exports all wells. Ctrl+Z and Ctrl+Y undo and redo edits.</p>','Got it')
@@ -863,7 +884,7 @@ async function hydrate(next){
   for(const settings of [...(next.plans||[]).map(p=>p.analysisTemplates),...next.gels.map(gelDefaults)]){
     for(const part of Object.values(settings||{}))items.push(part)
   }
-  useProjectTemplates(items)
+  useProjectTemplates(items,!next.gels.length&&!next.plans?.length)
 }
 async function resume(id){
   if(writing)return inform('Wait for the draft to finish saving.')
@@ -918,7 +939,10 @@ async function openPortable(file){
       $('toast').hidden=true
       projectBusy(false)
       if(next.plans.length)bench.openPlan(next.plans[0])
-      else editTemplates(esc,undefined,next.templates[0])
+      else{
+        editTemplates(esc,undefined,next.templates[0])
+        if(gel)document.querySelector('.libraryDialog').addEventListener('close',showGelDefaults,{once:true})
+      }
     }
   }catch(e){inform('Could not open project. '+e.message,8000)}
   finally{projectBusy(false)}
@@ -936,7 +960,24 @@ $('saveProject').onclick=async()=>{
   }catch(e){inform('Could not save project. '+e.message,8000)}
   finally{projectBusy(false)}
 }
-$('openTemplates').onclick=()=>editTemplates(esc)
+$('openTemplates').onclick=()=>editTemplates(esc,undefined,null,'combined')
+$('openTemplate').onclick=()=>{
+  const plans=bench.plans(),items=library()
+  if(!plans.length&&!items.length)return $('projectFile').click()
+  const section=(title,list,kind,detail)=>list.length?'<h3>'+title+'</h3>'+list.map((t,i)=>
+    '<button data-'+kind+'="'+i+'"><span><strong>'+esc(t.title)+'</strong><small>'+esc(detail(t))+'</small></span>'+icon('ChevronRight')+'</button>').join(''):''
+  dialog('Open template','<div id="templatePicker"><button id="browseTemplate">'+icon('FolderOpen')+'Open .gelmark file</button>'+
+    section('Plate & gel plans',plans,'plan',p=>p.code+' · '+p.date)+
+    section('Analysis templates',items,'template',t=>[t.ladder&&'Ladder',t.ruleset&&'Genotype rules'].filter(Boolean).join(' + '))+'</div>','Cancel')
+  $('templatePicker').onclick=e=>{
+    const button=e.target.closest('button')
+    if(!button)return
+    if(button.dataset.plan!=null)modal.addEventListener('close',()=>bench.openPlan(plans[button.dataset.plan]),{once:true})
+    close()
+    if(button.id==='browseTemplate')$('projectFile').click()
+    else if(button.dataset.template!=null)editTemplates(esc,undefined,items[button.dataset.template])
+  }
+}
 const bench=benchPlanner({dialog,esc,addFiles,autosaveOn,active:()=>gel,images:()=>gels,selectImage,busy:()=>busy,inform,
   adjust:(p,number,queue)=>adjust(()=>bench.match(gel,p,false,number,queue)),
   apply:(g,p,slots)=>{

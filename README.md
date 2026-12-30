@@ -6,9 +6,9 @@ Copyright © 2026 Jordan Chai.
 
 [Citation details](CITATION.cff) · [Jordan Alexander Chai Ming Kang on ORCID](https://orcid.org/0009-0009-5016-5675)
 
-[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark for Windows x64](https://jordanchaibuilds.com/downloads/gelmark-2.3.0/Gelmark-2.3-Windows-x64.zip)
+[Open Gelmark Web](https://jordanchaibuilds.com/gelmark-app/) · [Project page](https://jordanchaibuilds.com/gelmark) · [Download Gelmark for Windows x64](https://github.com/jordanmkchai/Gelmark/releases/tag/v2.4.0)
 
-Gelmark helps you plan multiple gels, import sample IDs from Excel or CSV, match samples to lanes, review genotype suggestions and export results. Version 2.3.0 is a research beta for web browsers and Windows x64. All image processing runs on your device. The Windows app exports one 1920 × 1080 JPG per image. Labels and the optional date become part of the JPG. Black margins preserve the gel's aspect ratio.
+Gelmark helps you plan multiple gels, import sample IDs from Excel or CSV, match samples to lanes, review genotype suggestions and export results. Version 2.4.0 is a research beta for web browsers and Windows x64. All image processing runs on your device. The Windows app exports one 1920 × 1080 JPG per image. Labels and the optional date become part of the JPG. Black margins preserve the gel's aspect ratio.
 
 ## Use Gelmark Web
 
@@ -18,11 +18,11 @@ Your work stays on your computer. Nothing is uploaded to our servers.
 
 ## Portable projects
 
-**Save project** creates a `.gelmark` file. Use **Open project** on the start screen or below an open image. You can also drop a project into Gelmark. Gelmark 2.2 for web and Windows uses the same file format. You can reopen a saved plan on another computer and add images after the experiment.
+**Save project** creates a `.gelmark` file. Use **Open project** on the start screen or below an open image. You can also drop a project into Gelmark. Web and Windows share the same file format. Earlier plans and projects still open. Projects with different rule sets in a single row require a build with **Rules by well**. You can reopen a saved plan on another computer and add images after the experiment.
 
 - **Before a run**, open **Plate & gel planner**. Choose **Save project** to keep this plan, its code and assigned templates in a file. Print the sheet. Reopen the file on the bench computer, select **Upload gel** and check the lane order.
 - **During review**, apply edits before saving. The toolbar button or Ctrl+S saves every open original image, its labels, calibration, applied review decisions, linked plans and their settings. Reopening recreates the previews. Unrelated drafts, the rest of your template library and undo history stay out of the file.
-- **For a reusable template**, use **Save project** in **Analysis templates**. This saves just the selected ladder sizes and rules. Opening a template makes it available in that window. To keep it in the profile, save a new copy.
+- **For a reusable template**, choose **Set up ladder & rules** on Home, then **Save template file**. One `.gelmark` file holds the ladder sizes and genotype rules. **Open template** reopens a file, a saved plate or gel plan, or an analysis template. Opening a template makes it available in that window. Use **Save template** to keep a copy in this profile.
 - **Choosing a folder** depends on the browser. Windows and supported browsers open a save dialog. Others download a copy. Check that the file finished saving before closing Gelmark. Changes to an open project require another save.
 
 Project files include original image bytes and sample IDs. Keep them in a trusted location. They are unencrypted. The current limits are 1 GiB per project, 128 MiB per image and 16 MiB of metadata. Integrity checks catch accidental changes. Keep separate backups.
@@ -31,7 +31,7 @@ Project files include original image bytes and sample IDs. Keep them in a truste
 
 ## Run on Windows
 
-Check the [SHA-256 checksum](https://jordanchaibuilds.com/downloads/gelmark-2.3.0/Gelmark-2.3-Windows-x64.zip.sha256), extract the ZIP and open **Gelmark-2.3.exe**. Use 64-bit Windows 10 or 11 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. The executable is unsigned.
+Check the [SHA-256 checksum](https://github.com/jordanmkchai/Gelmark/releases/download/v2.4.0/Gelmark-2.4-Windows-x64.zip.sha256), extract the ZIP and open **Gelmark-2.4.exe**. Use 64-bit Windows 10 or 11 with .NET Framework 4.8 and Microsoft Edge WebView2 Runtime. The executable is unsigned.
 
 Open images, review the detected wells and enter IDs and genotypes. Check automatic suggestions against the original image. Keep your original images separately.
 
@@ -52,7 +52,7 @@ Open images, review the detected wells and enter IDs and genotypes. Check automa
 - When you enable autosave, look for **Saved locally** below the viewer. Select **Resume a session** on the next launch to reopen a draft. Choose **Save project** to keep a separate portable copy.
 - To remove a saved session, use the trash icon beside it on the start screen and confirm. Clearing application storage can also remove sessions and presets. Keep exports separately.
 - **Excel** saves one row per well across every image. The workbook keeps sample IDs and genotype labels as text and includes review status, a per-image ID, app version, row settings and edited positions. Two imports with identical filenames get different IDs.
-- **Export JPG** saves annotated images separately. Long labels use well references and a full-text key beside the image. Expand **Full labels** under the editor to read them. If a key would overflow, the JPG preview warns about small labels. Excel keeps the full text.
+- **Export JPG** saves annotated images separately. Sample IDs stay above the wells and wrap onto two lines when needed. Very long labels also appear in the JPG key and under **Full labels** in the editor. If a key would overflow, the JPG preview warns about small labels. Excel keeps the full text.
 
 ## Review band matches
 
@@ -102,11 +102,11 @@ With autosave off, a new plan used for printing or PDF download stays in this wi
 
 ## Reusable analysis templates
 
-On the start screen, open **Analysis templates** before importing an image. Name a ladder, a set of genotype rules or both. Enter ladder sizes from bottom to top, separated by spaces, commas or line breaks. A dash reserves an unknown marker. Templates preserve custom range limits, the near-cutoff warning and the optional no-band label. Select a saved template and use **Save as new** to keep a separate variation.
+Before uploading a gel, choose **Set up ladder & rules** on the start screen. Name the template and select the ladder spacing and band count. For example, 100 bp spacing with six bands generates 100, 200, 300, 400, 500 and 600 bp. Verify the list against your ladder chart. For uneven spacing, choose **Custom sizes** and enter sizes from bottom to top, separated by spaces, commas or line breaks. A dash reserves an unknown marker. Enter your rules and choose **Save template file** for one portable file or **Save template** for a copy in this profile. You can also save either part on its own. Templates preserve custom range limits, the near-cutoff warning and the optional no-band label. To rename a saved template, edit its name and choose **Rename**. **Update template** asks before replacing the settings. Use **Save as new** to keep a separate variation.
 
 - **On a gel**, select any ladder well under **Ladders & genotypes**. Choose a template and click **Load sizes** or **Load sizes & rules**. The marker count must match. Check the positions and confirm each ladder on this image. To reuse your own sizes, enter a name and select **Save ladder template**. On the Rules screen, **Save rules only** and **Load rules** work independently of ladder placement.
 - **In a bench plan**, mark ladder wells and enter sample IDs once. Ladder sizes and rules are optional. Leave both on **Choose after upload** or prefill either one. **Reuse layout** keeps these starting values and clears sample IDs.
-- **After upload**, matching fills in sample IDs and marks the planned ladder wells for review. Pick either template above the row tabs or create one with **New ladder…** or **New rules…**. Changing one choice keeps the other. The choices apply to new analyses on this image only. Rematching keeps your selections. **Save project** carries them to another computer.
+- **After upload**, matching fills in sample IDs and marks the planned ladder wells for review. Select the row, then choose a saved template or **Open .gelmark template…** under **Ladder + rules**. For a new row this opens the ladder check. Select any unmarked ladder wells and confirm each ladder against the image. **Estimate genotypes** goes straight to Review. Choose **Edit rules** first if you need to adjust rules or assign different sets to different wells. Saved analyses stay unchanged unless you load and apply new settings. You can also pick individual templates above the row tabs or create one with **New ladder…** or **New rules…**. Changing one choice keeps the other. The choices apply to new analyses on this image only. Rematching keeps your selections. **Save project** carries them to another computer.
 - **For a saved row**, opening **Ladders & genotypes** restores its existing analysis. To try updated choices, select **Load gel settings**. Review and apply to save changes. Cancel leaves the saved row intact.
 - **In Batch analysis**, select **Choose templates…**, choose rules and a ladder, and enter the ladder column numbers counted from 1. Review each image before applying.
 
@@ -114,7 +114,11 @@ Saved plans keep copies of their settings. Templates exclude sample IDs, pixel p
 
 ## Presets and batches
 
-Save a named preset on the Rules screen. It retains ladder columns and sizes, rules, range limits and the warning distance. On a new row, **Load preset** assigns sizes to newly detected ladder markers for verification. If the marker counts differ, set the ladders manually and use **Load rules** instead.
+For a row with different sample groups, check the ladder once and enter the **Default** rules. Choose **Add rule set**, name the set and select its wells. Enter different rules or choose **Load rules** to reuse just the rules from another template. Click a selected well again to return it to Default. Each well belongs to one set. Review shows the set used for each sample. Excel includes the **Rule set** column and the settings used for that well.
+
+**Save template file** in Rules pairs the active set with one selected ladder. The file contains no images, well assignments or sample IDs. **Save preset** keeps the complete row setup on this device, including well assignments for rows of the same width. **Save project** keeps the applied row settings, images and review decisions together. To rename a preset, select it in Ladders and choose **Rename**. To update it, save under the same name and confirm replacement.
+
+Presets retain ladder columns and sizes, rules, range limits and the warning distance. On a new row, **Load preset** assigns sizes to newly detected ladder markers for verification. If the marker counts differ, set the ladders manually and use **Load rules** instead.
 
 Choose **Batch analysis** below the viewer to apply one preset to the same row across selected images. Inspect each ladder and check the images to include. Existing analyses and incompatible rows are skipped. Manual entries stay intact. Faint and near-cutoff suggestions wait for individual review.
 
@@ -137,12 +141,14 @@ npm.cmd run test:web
 node tests/planner.cjs
 node tests/planner-layout.cjs
 node tests/templates.cjs
+node tests/well-rules.cjs
+node tests/quick-genotype.cjs
 node tests/projects.cjs
 node tests/multigel.cjs
 node tests/gel-settings.cjs
 ```
 
-The first build needs npm and NuGet access. The script verifies a pinned WebView2 SDK package, bundles the interface and writes `Gelmark-2.3.exe` in the repository root. No prior Gelmark installation is needed. For a standalone browser build, `npm.cmd run build` writes `build/Gelmark.html`. Serve the file as `gelmark-app/index.html` over HTTPS or localhost. The web test runs in Edge without a desktop bridge.
+The first build needs npm and NuGet access. The script verifies a pinned WebView2 SDK package, bundles the interface and writes `Gelmark-2.4.exe` in the repository root. No prior Gelmark installation is needed. For a standalone browser build, `npm.cmd run build` writes `build/Gelmark.html`. Serve the file as `gelmark-app/index.html` over HTTPS or localhost. The web test runs in Edge without a desktop bridge.
 
 The tests exercise the embedded interface in headless Microsoft Edge with a simulated desktop bridge. After they pass, test the Windows JPG, Excel and PDF writers separately.
 

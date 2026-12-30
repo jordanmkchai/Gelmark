@@ -1,7 +1,10 @@
-import {profiles,validateLadder,parseRules,classify} from './bands.js'
+import {profiles,validateLadder,parseRowRules,groupAt,classify} from './bands.js'
+import {wellRules} from './well-rules.js'
+import {saveProject} from './project.js'
+import {saveMessage} from './project-file.js'
 import {ruleInputs,bindRuleInputs} from './rule-inputs.js'
 import {editTemplates,templateOptions} from './template-editor.js'
-import {library,assignSizes,fromRef,ruleSpec,saveTemplate,sizeText,partOptions} from './templates.js'
+import {library,assignSizes,fromRef,ruleSpec,saveTemplate,sizeText,partOptions,templateTitle,renameSaved,ladderSteps,useProjectTemplates} from './templates.js'
 import {createReview} from './review.js'
 import {letter,name} from './layout.js'
 import {presets,savePreset,presetOptions,projectPreset,applyCalls} from './presets.js'
@@ -58,6 +61,7 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
   const syncBands=()=>lanes.forEach((lane,i)=>lane.bands=draft.edits[i]??original[i])
   syncBands()
   const ladders=draft.ladders
+  let current=draft,presetName=''
   let active=ladders[0],step=0,results=[],selection=new Set()
   let stripObserver,reviewedDraft,parsed,review
   const laneName=i=>name(k,i)
@@ -68,13 +72,24 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
     if(message)$('analysisError').scrollIntoView({block:'nearest'})
     return false
   }
-  function loadRules(t,sized=true){
-    if(sized)Object.assign(draft,structuredClone(t.ruleset))
-    else draft.noBandLabel=t.ruleset.noBandLabel
+  function loadRules(t,sized=true,set=draft){
+    if(sized)Object.assign(set,structuredClone(t.ruleset))
+    else set.noBandLabel=t.ruleset.noBandLabel
     reviewedDraft=undefined
-    loadedRules=t.title
+    if(set===draft){loadedRules=t.title;current=draft}
+    else set.title=t.title.slice(0,60)
   }
   function addRef(i){
+    const assigned=groupAt(draft,i)
+    if(assigned){
+      if(!confirm(laneName(i)+' will become a ladder and leave “'+assigned.title+'”. Continue?'))return active
+      assigned.wells=assigned.wells.filter(j=>j!==i)
+      if(!assigned.wells.length){
+        draft.ruleGroups=draft.ruleGroups.filter(g=>g!==assigned)
+        if(!draft.ruleGroups.length)delete draft.ruleGroups
+        if(current===assigned)current=draft
+      }
+    }
     delete draft.edits[i]
     syncBands()
     const ref={i,step:0,confirmed:false,marks:lanes[i].bands.map(b=>({d:b.d,bp:''}))}
@@ -138,13 +153,18 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
     }
     return true
   }
-  function submit(){
+  function submit(skipRules=false){
     if(step===0){
       if(!validate())return false
       step=1
-    }else if(step===1){
+      if(!skipRules){render();return false}
+    }
+    if(step===1){
       if(!ladders.length&&!draft.noBandLabel.trim())return error('Enter a label for wells with no detected band.')
-      try{parsed=parseRules(ladders.length?draft.rules:[],draft.limits,draft.noBandLabel,draft.warning)} catch(e){return error(e.message)}
+      try{parsed=parseRowRules(draft,row.n)}catch(e){
+        if(skipRules)render()
+        return error(e.message)
+      }
       const key=JSON.stringify(draft)
       if(key!==reviewedDraft){
         reviewedDraft=key
@@ -187,9 +207,14 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
   $('modal').classList.add('analysis')
   $('modal').addEventListener('close',()=>stripObserver?.disconnect(),{once:true})
   $('buttons').insertAdjacentHTML('afterbegin','<button class="plain" id="ladderOnly">Save ladders only</button><button id="previousStep">Back</button>')
+  $('buttons').insertAdjacentHTML('beforeend','<button id="genotypeNow" class="primary" hidden>Estimate genotypes</button>')
+  $('genotypeNow').onclick=()=>submit(true)
   $('previousStep').onclick=()=>{step--;render()}
   $('ladderOnly').onclick=()=>{
     if((!ladders.length&&saved)||validate()){
+      if(ladders.length&&draft.ruleGroups?.length){
+        try{parseRowRules(draft,row.n)}catch(e){return error(e.message)}
+      }
       commit(false)
       $('modal').close()
     }
@@ -206,6 +231,7 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
     $('previousStep').hidden=!step
     $('ladderOnly').hidden=step!==0||!ladders.length&&!saved
     $('ladderOnly').textContent=ladders.length?'Save ladders only':'Clear rules & auto calls'
+    $('genotypeNow').hidden=true
     $('accept').classList.toggle('primary',step<2)
     if($('pendingNotice'))$('pendingNotice').hidden=step<2
     $('accept').textContent=['Continue to rules','Estimate genotypes','Apply selected'][step]
@@ -219,12 +245,35 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
     $('analysisBody').innerHTML='<div class="templateHeader"><span>'+(linked.length?'Gel defaults · '+esc(linked.join(' / ')):'Reuse ladder sizes in any well')+'</span>'+
       (linked.length?'<button id="loadPlanAnalysis" class="plain">Load gel settings</button>':'')+
       '<button id="manageTemplates" class="plain">Analysis templates</button></div>'+
-      (list.length?'<div class="presetLine"><select id="presetChoice" aria-label="Saved preset">'+presetOptions(list,esc)+'</select><button id="usePreset">Load preset</button></div>':'')+
+      (list.length?'<div class="presetLine"><select id="presetChoice" aria-label="Saved preset">'+presetOptions(list,esc)+'</select><button id="usePreset">Load preset</button><button id="renamePreset">Rename</button></div>'+
+        '<div class="presetLine" id="renameLine" hidden><input id="newPresetName" aria-label="New preset name" maxlength="60"><button id="applyRename">Save name</button></div>':'')+
       (saved&&linked.length?'<p class="fine">This row has a saved analysis. Load gel settings to try the selected templates before applying changes.</p>':'')+
       '<p>Select the DNA ladder columns. Click a selected column to edit its sizes.</p>'+
-      '<div id="lanePicker"></div><div id="ladderDetail"></div>'+
+      '<div id="lanePicker"></div><p id="loadedRuleSummary" class="templateHint" hidden></p><div id="ladderDetail"></div>'+
       (saved&&Object.keys(row.autoCalls||{}).length?'<p class="fine">Saving ladders only clears earlier automatic calls for this row. Manual labels are kept.</p>':'')
-    $('manageTemplates').onclick=()=>editTemplates(esc,()=>drawLadder())
+    $('manageTemplates').onclick=()=>{
+      editTemplates(esc)
+      document.querySelector('.libraryDialog').addEventListener('close',reference,{once:true})
+    }
+    if(list.length){
+      const selected=()=>list[+$('presetChoice').value]
+      $('presetChoice').onchange=()=>{$('renameLine').hidden=true}
+      $('renamePreset').onclick=()=>{
+        $('renameLine').hidden=false
+        $('newPresetName').value=selected().title
+        $('newPresetName').select()
+      }
+      $('applyRename').onclick=()=>{
+        try{
+          const old=selected().title,index=$('presetChoice').value
+          const title=renameSaved(old,$('newPresetName').value)
+          if(presetName===old)presetName=title
+          if(loadedRules===old)loadedRules=title
+          reference()
+          $('presetChoice').value=index
+        }catch(e){error(e.message)}
+      }
+    }
     if($('loadPlanAnalysis'))$('loadPlanAnalysis').onclick=()=>{
       try{useDefaults();drawLadder()}catch(e){error(e.message)}
     }
@@ -232,6 +281,9 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
       const p=list[+$('presetChoice').value]
       try{
         const projected=projectPreset(p,lanes.map((l,i)=>({...l,bands:original[i]})))
+        if(draft.ruleGroups?.length&&!confirm('Replace the current well assignments with this preset?'))return
+        delete draft.ruleGroups
+        current=draft;presetName=p.title
         ladders.splice(0,ladders.length,...projected.ladders)
         Object.assign(draft,projected,{ladders,edits:draft.edits})
         for(const l of ladders)delete draft.edits[l.i]
@@ -257,12 +309,25 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
     $('ladderOnly').hidden=!ladders.length&&!saved
     $('ladderOnly').textContent=ladders.length?'Save ladders only':'Clear rules & auto calls'
     $('lanePicker').innerHTML=images.map((url,i)=>'<button data-ref="'+i+'" aria-pressed="'+!!find(i)+'" class="'+(active?.i===i?'active':'')+'" aria-label="Ladder '+laneName(i)+'"><span>'+laneName(i)+'</span><img src="'+url+'" alt=""><small>'+(find(i)?.confirmed?'✓':find(i)?'M':'')+'</small></button>').join('')
+    const quick=!!(loadedRules&&ladders.length)
+    $('genotypeNow').hidden=!quick
+    $('accept').textContent=quick?'Edit rules':'Continue to rules'
+    $('accept').classList.toggle('primary',!quick)
+    $('loadedRuleSummary').hidden=!quick
+    if(quick){
+      const groups=draft.ruleGroups?.length?' · '+(draft.ruleGroups.length+1)+' rule sets':''
+      $('loadedRuleSummary').textContent='Rules loaded · '+loadedRules+groups+'. Check the ladder sizes, then estimate genotypes or edit rules by well.'
+    }
     const target=$('ladderDetail')
     if(!active){
       target.innerHTML=(pendingLadder?'<p class="templateHint">'+esc(pendingLadder.title)+' · Select the ladder well to use these sizes.</p>':'')+
         '<p class="hint">Select a ladder to match bands by size. If you only need to label wells with no detected band, you can skip calibration.</p>'+
         '<button id="skipLadder">Use no-band rule only</button>'
-      $('skipLadder').onclick=()=>{step=1;render()}
+      $('skipLadder').onclick=()=>{
+        if(draft.ruleGroups?.length&&!confirm('Clear rule groups to use only a no-band rule?'))return
+        delete draft.ruleGroups;current=draft
+        step=1;render()
+      }
       return
     }
     const ref=active,lane=lanes[ref.i]
@@ -274,7 +339,7 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
       '<div class="calibration"><div><div id="strip" title="Click a band to add a marker"><img alt="Enlarged ladder" src="'+images[ref.i]+'"><svg id="marks" aria-hidden="true"></svg></div>'+
       '<div class="fine">Click image or enter position below well.</div>'+
       '<div class="ladderPosition"><input aria-label="Ladder pixel below well" id="ladderPx" type="number" required min="0" step="any" max="'+lane.length+'" placeholder="0–'+lane.length+' px"><button id="addLadderMark">Add</button></div></div>'+
-      '<div class="calRight"><div class="spacing"><label>Band spacing <select id="stepSize">'+[0,25,50,100,200,500,1000].map(n=>'<option value="'+n+'" '+(n===ref.step?'selected':'')+'>'+(n?n+' bp':'Custom')+'</option>').join('')+'</select></label>'+
+      '<div class="calRight"><div class="spacing"><label>Band spacing <select id="stepSize">'+[0,...ladderSteps].map(n=>'<option value="'+n+'" '+(n===ref.step?'selected':'')+'>'+(n?n+' bp':'Custom')+'</option>').join('')+'</select></label>'+
       '<span id="refCount"></span></div>'+
       '<p class="fine">Fixed spacing starts at the first step and assumes no missing bands. Check sizes against your ladder chart. Leave unknown bands empty.</p>'+
       '<div id="markTable"></div><label class="check verified"><input type="checkbox" id="verified">I checked the band sizes for '+laneName(ref.i)+'</label></div></div>'+
@@ -389,44 +454,72 @@ export function openAnalysis(g,k,{dialog,esc,record,done,direct,icon,total}){
   }
   function ruleForm(){
     const sized=ladders.length>0
-    const preferred=defaults?.ruleset
+    const preferred=current===draft?defaults?.ruleset:null
+    const source=current===draft?loadedRules:current.title
     const {list,index}=partOptions(library().filter(p=>sized||p.ruleset?.noBandLabel),'ruleset',
       sized||preferred?.ruleset.noBandLabel?preferred:null)
-    const chosen=loadedRules===preferred?.title?index:list.findIndex(t=>t.title===loadedRules)
-    $('analysisBody').innerHTML='<div class="ruleTitle"><strong>'+(sized?'Match band patterns to genotypes':'Label wells without a detected band')+'</strong>'+
+    const chosen=source===preferred?.title?index:list.findIndex(t=>t.title===source)
+    $('analysisBody').innerHTML=(sized?'<section id="wellRules"></section>':'')+
+      '<div class="ruleTitle"><strong>'+(sized?'Match band patterns to genotypes':'Label wells without a detected band')+'</strong>'+
       (previous&&(sized||previous.noBandLabel.trim())?'<button id="reuse">Use last rules</button>':'')+'</div>'+
       (list.length?'<div class="presetLine"><select id="ruleChoice" aria-label="Rule preset">'+templateOptions(list,esc,chosen)+'</select><button id="useRules">Load rules</button></div>':'')+
-      ruleInputs(draft,sized,esc)+
+      ruleInputs(current,sized,esc)+
       '<div class="presetLine">'+
-      '<input id="presetName" maxlength="60" placeholder="Preset name" aria-label="Preset name"><button id="saveRuleTemplate">Save rules only</button><button id="savePreset">Save preset</button></div><p id="presetStatus" class="fine" role="status">Presets include rules and ladder sizes. Check each new image before applying.</p>'
-    if(loadedRules)$('presetStatus').textContent='Started from “'+loadedRules+'”. Check the ranges for this row.'
+      '<input id="presetName" maxlength="60" placeholder="Preset name" aria-label="Preset name"><button id="saveRuleTemplate">Save rules only</button><button id="savePreset">Save preset</button>'+
+      (sized?(ladders.length>1?'<select id="fileLadder" aria-label="Ladder for template file">'+ladders.map((l,j)=>'<option value="'+j+'">Ladder '+laneName(l.i)+'</option>').join('')+'</select>':'')+
+      '<button id="saveCombined" class="primary">Save template file</button>':'')+'</div>'+
+      '<p id="presetStatus" class="fine" role="status"></p>'
+    if(sized)wellRules($('wellRules'),draft,row,k,current,esc,set=>{
+      current=set;error('');ruleForm()
+    })
+    $('presetName').value=presetName
+    $('presetName').oninput=e=>{presetName=e.target.value}
+    $('presetStatus').textContent=(source?'Editing “'+source+'”. ':'')+(sized?
+      'Template file includes the selected ladder and active rules. Save preset keeps the whole row setup on this device.':
+      'Save these no-band rules on this device.')
+    if(sized)$('saveCombined').onclick=async()=>{
+      const modal=$('modal')
+      try{
+        const title=templateTitle(presetName||source||'')
+        const item={title,ladder:fromRef(ladders[+($('fileLadder')?.value||0)]),ruleset:ruleSpec(current)}
+        modal.inert=true
+        error('')
+        const result=await saveProject({templates:[item]},title)
+        if(result!=='cancelled')useProjectTemplates([item],true)
+        $('presetStatus').textContent=saveMessage(result).replace('Project','Template')
+      }catch(e){error(e.message)}
+      finally{modal.inert=false}
+    }
     if(list.length)$('useRules').onclick=()=>{
-      loadRules(list[+$('ruleChoice').value],sized)
+      const item=list[+$('ruleChoice').value]
+      loadRules(item,sized,current)
       error('');ruleForm()
-      $('presetStatus').textContent='Loaded “'+loadedRules+'”. Ladder settings kept.'
+      $('presetStatus').textContent='Loaded “'+item.title+'”. Shared ladder unchanged.'
     }
     $('saveRuleTemplate').onclick=()=>{
       try{
-        const item=saveTemplate($('presetName').value,null,ruleSpec(draft,sized))
-        loadedRules=item.title
+        const item=saveTemplate($('presetName').value,null,ruleSpec(current,sized))
+        if(current===draft)loadedRules=item.title
+        else current.title=item.title
         error('');ruleForm()
         $('presetStatus').textContent='Rules saved on this device.'
       }catch(e){error(e.message)}
     }
     $('savePreset').onclick=()=>{
       try{
-        savePreset($('presetName').value,draft)
+        const item=savePreset($('presetName').value,draft,row.n)
+        presetName=item.title
         error('');ruleForm()
         $('presetStatus').textContent='Preset saved on this device.'
       }catch(e){error(e.message)}
     }
     if($('reuse'))$('reuse').onclick=()=>{
-      loadedRules=''
-      if(sized)Object.assign(draft,structuredClone(previous))
-      else draft.noBandLabel=previous.noBandLabel
+      if(current===draft)loadedRules=''
+      if(sized)Object.assign(current,structuredClone(previous))
+      else current.noBandLabel=previous.noBandLabel
       error('');ruleForm()
     }
-    bindRuleInputs($('analysisBody'),draft,sized,esc,error)
+    bindRuleInputs($('analysisBody'),current,sized,esc,error)
   }
   if(!saved){
     if(defaults)useDefaults()

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jordan Chai
 import {validateSeries,layouts,gelLimit,extendedPlan} from './bench.js'
 import {planSettings,configuration} from './templates.js'
-import {validateLadder,parseRules} from './bands.js'
+import {validateLadder,parseRowRules} from './bands.js'
 import {saveProjectFile} from './project-file.js'
 
 // A fixed header, UTF-8 manifest and the unmodified image bytes in order.
@@ -47,7 +47,11 @@ function validateRow(r){
   check(list(a.ladders,r.n)&&list(a.rules,4096)&&object(a.edits)&&text(a.noBandLabel)&&object(a.limits))
   check(a.rules.every(o=>text(o.bp)&&text(o.label)))
   // A saved ladder may intentionally have no rules or calls yet.
-  if(r.review)parseRules(a.ladders.length?a.rules:[],a.limits,a.noBandLabel,a.warning)
+  if(a.ruleGroups!=null){
+    check(list(a.ruleGroups,r.n)&&a.ruleGroups.every(g=>object(g)&&list(g.rules,4096)&&
+      g.rules.every(o=>object(o)&&text(o.bp)&&text(o.label))&&text(g.noBandLabel)&&object(g.limits)))
+  }
+  if(r.review||a.ruleGroups?.length)parseRowRules(a,r.n)
   for(const ref of a.ladders){
     check(count(ref.i,r.n-1)&&list(ref.marks,4096)&&ref.marks.every(m=>num(m.d)&&(m.bp===''||/^\d+$/.test(String(m.bp))&&(text(m.bp)||Number.isFinite(m.bp)))))
     check(!validateLadder(ref))
@@ -88,7 +92,9 @@ export async function packProject({gels=[],plans=[],templates=[],index=0,ri=0,wi
   const header=new Uint8Array(headerSize),view=new DataView(header.buffer)
   header.set(encoder.encode(magic))
   // Older preview builds must never mistake a series for a single gel.
-  view.setUint32(8,data.plans.some(extendedPlan)||data.gels.some(g=>g.gelNumber>1)?2:1)
+  // Older versions would reanalyse a mixed row using just its default rules.
+  const mixed=data.gels.some(g=>g.rows.some(r=>r.analysis?.ruleGroups?.length))
+  view.setUint32(8,mixed?3:data.plans.some(extendedPlan)||data.gels.some(g=>g.gelNumber>1)?2:1)
   view.setUint32(12,bytes.length)
   header.set(await digest(bytes),16)
   return new Blob([header,bytes,...files],{type:'application/octet-stream'})
@@ -97,7 +103,7 @@ export async function openProjectFile(file){
   check(file.size>=headerSize&&file.size<=maxBytes,'Choose a complete .gelmark file up to 1 GB.')
   const header=new Uint8Array(await file.slice(0,headerSize).arrayBuffer()),view=new DataView(header.buffer)
   check(decoder.decode(header.slice(0,8))===magic,'Choose a Gelmark project (.gelmark).')
-  check([1,2].includes(view.getUint32(8)),'This project needs a different version of Gelmark.')
+  check([1,2,3].includes(view.getUint32(8)),'This project needs a different version of Gelmark.')
   const n=view.getUint32(12)
   check(n>0&&n<=maxManifest&&headerSize+n<=file.size)
   const bytes=await file.slice(headerSize,headerSize+n).arrayBuffer()

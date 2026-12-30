@@ -119,10 +119,41 @@ export function estimate(marks,d){
   }
   return null
 }
-export function classify(lanes,ladders,{rules,ranges,warning}){
+// Groups share measured ladder positions. Each well has exactly one rule set.
+export const groupAt=(draft,i)=>draft.ruleGroups?.find(group=>group.wells.includes(i))
+export const rulesAt=(parsed,i)=>parsed.byWell?.get(i)??parsed
+export function parseRowRules(draft,count){
+  const {ladders,rules,limits,noBandLabel,warning,ruleGroups=[]}=draft
+  if(!Array.isArray(ruleGroups)||ruleGroups.length>count||ruleGroups.length&&!ladders.length)
+    throw Error('Check the ladder and well groups for this row.')
+  const byWell=new Map(),titles=new Set(['default'])
+  for(const group of ruleGroups){
+    if(!group||typeof group.title!=='string'||!group.title.trim()||group.title.length>60||
+      titles.has(group.title.trim().toLowerCase()))throw Error('Give each rule set a distinct name.')
+    titles.add(group.title.trim().toLowerCase())
+    if(!Array.isArray(group.wells)||!group.wells.length||group.wells.length>count)
+      throw Error(group.title+' · Select at least one sample well.')
+    let parsed
+    try{parsed=parseRules(group.rules,group.limits,group.noBandLabel,group.warning)}
+    catch(e){throw Error(group.title+' · '+e.message)}
+    for(const i of group.wells){
+      if(!Number.isInteger(i)||i<0||i>=count||byWell.has(i)||ladders.some(l=>l.i===i))
+        throw Error(group.title+' · Select distinct sample wells within this row, excluding ladders.')
+      byWell.set(i,parsed)
+    }
+  }
+  if(byWell.size&&byWell.size+ladders.length===count&&!noBandLabel.trim()&&
+    rules.every(r=>!r.bp.trim()&&!r.label.trim()))return {rules:[],ranges:[],warning:0,byWell}
+  try{
+    const base=parseRules(ladders.length?rules:[],limits,noBandLabel,warning)
+    return byWell.size?{...base,byWell}:base
+  }catch(e){throw Error((byWell.size?'Default · ':'')+e.message)}
+}
+export function classify(lanes,ladders,parsed){
   const refs=[...ladders].sort((a,b)=>a.i-b.i)
-  const noBand=rules.find(rule=>!rule.sizes.length)
   return lanes.map(({bands,readable},i)=>{
+    const {rules,ranges,warning}=rulesAt(parsed,i)
+    const noBand=rules.find(rule=>!rule.sizes.length)
     const stop=(why,values=[])=>({why,values,label:''})
     if(refs.some(l=>l.i===i))return stop('Ladder')
     if(readable===false)return stop('Check alignment')

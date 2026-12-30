@@ -165,12 +165,17 @@ namespace Gelmark {
             string problem=null, status="cancelled";
             try{
                 if(action.StartsWith("project:start:",StringComparison.Ordinal)){
-                    long length=Int64.Parse(action.Substring(14),System.Globalization.CultureInfo.InvariantCulture);
+                    string[] parts=action.Substring(14).Split(new char[]{':'},2);
+                    long length=Int64.Parse(parts[0],System.Globalization.CultureInfo.InvariantCulture);
+                    string name=parts.Length==2 ? parts[1] : "Gelmark.gelmark";
+                    if(name.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || name.Length>100 ||
+                       !name.EndsWith(".gelmark",StringComparison.OrdinalIgnoreCase))
+                        name="Gelmark.gelmark";
                     using(var picker=new SaveFileDialog()){
                         picker.Title="Save Gelmark project";
                         picker.Filter="Gelmark project (*.gelmark)|*.gelmark";
                         picker.DefaultExt="gelmark";
-                        picker.FileName="Gelmark.gelmark";
+                        picker.FileName=name;
                         picker.RestoreDirectory=true;
                         picker.OverwritePrompt=true;
                         if(picker.ShowDialog(this)==DialogResult.OK){
